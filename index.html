@@ -3082,7 +3082,7 @@ const EXPORT_UI={
 };
 const H2C={fr:null,
  get(){if(!this.fr||!this.fr.isConnected){const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;left:-12000px;top:0;width:1100px;height:900px;border:0;pointer-events:none';document.body.appendChild(f);const d=f.contentDocument;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#fff;width:1100px"></body></html>');d.close();document.querySelectorAll('head style,head link[rel=stylesheet]').forEach(x=>d.head.appendChild(x.cloneNode(true)));this.fr=f}return this.fr},
- async shot(html,scale){clearTimeout(this.t);this.t=setTimeout(()=>H2C.done(),25000);const d=this.get().contentDocument;d.body.innerHTML=html;d.body.querySelectorAll('.sdh-note,[data-note]').forEach(n=>n.remove());const el=d.body.firstElementChild;if(!el)throw Error('Empty page');return html2canvas(el,{scale,backgroundColor:'#ffffff',logging:false,imageTimeout:0,useCORS:false})},
+ async shot(html,scale,keepNotes=false){clearTimeout(this.t);this.t=setTimeout(()=>H2C.done(),25000);const d=this.get().contentDocument;d.body.innerHTML=html;if(!keepNotes)d.body.querySelectorAll('.sdh-note,[data-note]').forEach(n=>n.remove());const el=d.body.firstElementChild;if(!el)throw Error('Empty page');return html2canvas(el,{scale,backgroundColor:'#ffffff',logging:false,imageTimeout:0,useCORS:false})},
  done(){if(this.fr){this.fr.remove();this.fr=null}}};
 const exportFrame=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
 const exportJpeg=async(cv,quality)=>{
@@ -3405,7 +3405,7 @@ function rpRender(){if(!rpInit())return;try{if(!document.getElementById('monthSe
  const ms=document.getElementById('rpMonth');ms.innerHTML=NB.months().map(m=>`<option value="${m}" ${m===NB.S.month?'selected':''}>${mFull(m)}</option>`).join('')||'<option value="">no data</option>';nbFillMs();try{renderTgt()}catch(e){}
  document.getElementById('rpInfo').innerHTML=`<div class="msg">Last month with data: ${RP.VS.map(v=>rpVn(v)+' '+(RP.last[v]?rpMn(RP.last[v]):'-')).join(' | ')}\nCombined TOTAL is shown up to <b>${rpMn(RP.common)}</b>. Article count shown up to ${rpMn(RP.CML[RP.CML.length-1]||'2026-04')}.\nWhich pages go into the mega PPT / PDF, the cover title and the good-booking limits: Settings tab.</div>${lyWarnHTML()}`;rpShow()}
 function rpShow(){const P=RP.pages(),p=P[+document.getElementById('rpSel').value||0],v=document.getElementById('rpView');v.innerHTML='';if(!p)return;if(p.canvas){const c=p.canvas();c.style.maxWidth='100%';v.appendChild(c)}else v.innerHTML=p.html()}
-async function rpCv(p,host,scale=1.4){if(p.canvas)return p.canvas();let hh;RGX.set(p.rx||false);try{hh=p.html();if(p.rx)hh=RGX.str(hh)}finally{RGX.set(false)}return H2C.shot(hh,scale)}
+async function rpCv(p,host,scale=1.4){if(p.canvas)return p.canvas();let hh;RGX.set(p.rx||false);try{hh=p.html();if(p.rx)hh=RGX.str(hh)}finally{RGX.set(false)}return H2C.shot(hh,scale,Boolean(p.reportMonth))}
 async function rpJPG(p,fn){p=p||RP.pages()[+document.getElementById('rpSel').value||0];if(!p)return;if(!p.canvas&&!(await needLib2('html2canvas')))return;const h=document.createElement('div');h.style.cssText='position:fixed;left:-5000px;top:0';document.body.appendChild(h);const c=await rpCv(p,h);h.remove();c.toBlob(b=>saveBlob(b,(fn||p.t).replace(/[^\w]+/g,'_')+'.jpg'),'image/jpeg',.95)}
 function rpXLSX(){const t=document.querySelector('#rpView table');if(!t)return alert('This page has no table');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(t),'Report');XLSX.writeFile(wb,'Report.xlsx')}
 function rpSaveCover(){const c=rpCfg();c.title=document.getElementById('rpT').value;c.sub=document.getElementById('rpS').value;c.badge=document.getElementById('rpB').value;NB.save();toast('Saved')}
@@ -3493,7 +3493,7 @@ const _rs=renderSettings;renderSettings=function(){_rs();nbSettingsRender();nbIn
 async function rpSB(file){if(!file)return;const t=await file.text();NB.S.sbText=t;NB.save();document.getElementById('rpSBf').value='';rpRender();toast('SB / PLI / CCS file loaded')}
 function rpSBreset(){delete NB.S.sbText;NB.save();rpRender()}
 function rpCover(){const c=rpCfg();return `<div class="rpPg" style="width:1100px;height:620px;background:#fff;font-family:'Segoe UI',Arial,sans-serif;box-sizing:border-box;border-top:16px solid #c8102e;position:relative"><div style="height:6px;background:#f2b705"></div><div style="position:absolute;left:80px;top:150px;width:8px;height:230px;background:#c8102e"></div><div style="position:absolute;left:120px;top:140px;right:80px"><div style="font:700 16px 'Segoe UI',Arial;color:#6b7280;letter-spacing:4px">INDIA POST  ·  DEPARTMENT OF POSTS</div><div style="font:800 46px 'Segoe UI',Arial;color:#1f2937;margin:26px 0 14px">${esc(c.title)}</div><div style="font:700 22px 'Segoe UI',Arial;color:#c8102e">${esc(c.sub)}</div><div style="display:inline-block;background:#fff4d6;border:1px solid #f2b705;color:#7a5b00;font:700 17px 'Segoe UI',Arial;padding:12px 28px;border-radius:999px;margin-top:56px">${esc(c.badge)}</div></div></div>`}
-async function rpPDF(sel,fn){if(!rpInit())return;if(!(await needLib2('html2canvas'))||!(await needLib2('jspdf')))return;
+async function rpPDF(sel,fn,prepared=false){if(!prepared&&!rpInit())return;if(!(await needLib2('html2canvas'))||!(await needLib2('jspdf')))return;
  const L=(sel?[]:[{html:rpCover}]).concat(sel||RP.sel()),host=document.createElement('div');host.style.cssText='position:fixed;left:-5000px;top:0';document.body.appendChild(host);let doc=null;
  EXPORT_UI.show('Mega PDF',0,'Preparing '+L.length+' pages');await exportFrame();
  try{
@@ -3682,7 +3682,7 @@ function essPptNative(p,html,fallbackTitle){
 
 /* ===== Day-wise Division pages: ONE division = ONE page-half; two divisions per slide, nothing leaves the slide ===== */
 function essPairDaily(L){const o=[];let k=0;while(k<L.length){const a=L[k];
- if(a&&a.eid==='daily_div'&&a.html){const grp=[a];while(L[k+grp.length]&&L[k+grp.length].eid==='daily_div'&&L[k+grp.length].html&&grp.length<2)grp.push(L[k+grp.length]);
+ if(a&&a.eid==='daily_div'&&a.html){const grp=[a];while(L[k+grp.length]&&L[k+grp.length].eid==='daily_div'&&L[k+grp.length].reportMonth===a.reportMonth&&L[k+grp.length].html&&grp.length<2)grp.push(L[k+grp.length]);
   o.push({g:'essential',eid:'daily_div_pair',t:'Day-wise Division Summary',pairs:grp});k+=grp.length}
  else{o.push(a);k++}}return o}
 function essDailyPair(p,pgs){
@@ -3756,7 +3756,7 @@ class PdfSlides{
   saveBlob(d.output('blob'),String(o.fileName).replace(/\.pptx$/i,'.pdf'))}
 }
 
-async function rpPPT(sel,fn,cov,mode){if(!rpInit())return;if(!(await needLib2(mode==='pdf'?'jspdf':'PptxGenJS')))return;const full=!sel,Lp=essPairDaily(sel||RP.sel()),c=rpCfg(),p=mode==='pdf'?new PdfSlides():new PptxGenJS(),cT=cov&&cov.title||c.title,cS=cov&&cov.sub||c.sub;p.layout='LAYOUT_WIDE';p.title=c.title;
+async function rpPPT(sel,fn,cov,mode){if(!sel?.every(pg=>pg.eid)&&!rpInit())return;if(!(await needLib2(mode==='pdf'?'jspdf':'PptxGenJS')))return;const full=!sel,Lp=essPairDaily(sel||RP.sel()),c=rpCfg(),p=mode==='pdf'?new PdfSlides():new PptxGenJS(),cT=cov&&cov.title||c.title,cS=cov&&cov.sub||c.sub;p.layout='LAYOUT_WIDE';p.title=c.title;
  EXPORT_UI.show('Mega PPT',0,'Preparing '+Lp.length+' report sections');await exportFrame();
  {const _as=p.addSlide.bind(p),mt=t=>typeof t==='string'?RGX.str(t):t,mo_=x=>(x&&typeof x==='object'&&!Array.isArray(x)&&'text' in x)?Object.assign({},x,{text:mt(x.text)}):mt(x);
   p.addSlide=function(){const s=_as.apply(p,arguments),aT=s.addText.bind(s),aB=s.addTable.bind(s),aC=s.addChart.bind(s);
@@ -4271,7 +4271,7 @@ function repInt(x){return x==null||isNaN(x)?'':Math.round(x)}
 function repPct(n,d){return d>0?repFmt(100*n/d):''}
 function repFYCols(sel){const months=RP.FY.filter(m=>m<=sel);const h=['Office ID','BO ID/SOL ID','Office Name','Class','Sub Division','Division'];months.forEach(m=>{h.push(rpMn(m)+' OPEN',rpMn(m)+' CLOSE',rpMn(m)+' NET ADDITION')});h.push('TOTAL OPEN','TOTAL CLOSE','TOTAL NET ADDITION','Months with data');const data=repOffices().map(r=>{const row=[r.oid,(r.ids||[])[0]||'',r.name,r.cls,cap(r.sd),LBL[r.div]||r.div];months.forEach(m=>{const x=r.m[m];row.push(x?x.o:'',x?x.c:'',x?x.n:'')});const a=repTotals(r,months);row.push(a.available?a.o:'',a.available?a.c:'',a.available?a.n:'',a.available);return row});const top=Array(6).fill('');months.forEach(m=>top.push(rpMn(m),'',''));top.push('TOTAL','','','');return[top,h,...data]}
 function repSD(sel,period){const months=repMonths(sel,period),arr=repOffices(),groups={};arr.forEach(r=>{const k=r.div+'|'+r.sd;(groups[k]=groups[k]||[]).push(r)});
- const out=[['Division','Sub Division','Total BO','Account Open','Account Close','Net Addition','BO Opening >10','BO Opening >10 %','NIL Opening BO','NIL Opening BO %']];
+ const out=[['Division','Sub Division','Total Branch Offices','Accounts Opened','Accounts Closed','Net Addition','BOs Opening More Than 10 Accounts','% of BOs Opening More Than 10 Accounts','BOs with Nil Account Opening','% of BOs with Nil Account Opening']];
  const sum=(list,d,sd)=>{const os=list.filter(r=>repAvailable(r,months)),bo=list.filter(r=>r.cls==='BO'),withData=bo.filter(r=>repAvailable(r,months));const hi=withData.filter(r=>repTotals(r,months).o>10).length,nil=withData.filter(r=>repTotals(r,months).o===0).length;const a=os.reduce((z,r)=>{const v=repTotals(r,months);z.o+=v.o;z.c+=v.c;z.n+=v.n;return z},{o:0,c:0,n:0});return[d,sd,bo.length,os.length?a.o:'',os.length?a.c:'',os.length?a.n:'',hi,repPct(hi,withData.length),nil,repPct(nil,withData.length)]};
  DK.forEach(d=>{const all=arr.filter(r=>r.div===d),names=[...new Set([...(SDT[d]||[]).map(x=>x[0]),...all.map(r=>r.sd)])];names.forEach(sd=>out.push(sum(groups[d+'|'+sd]||[],LBL[d],cap(sd))));out.push(sum(all,'TOTAL '+LBL[d],'DIVISION TOTAL'))});out.push(sum(arr,'INDORE REGION','REGION TOTAL'));return out}
 
@@ -4307,7 +4307,26 @@ function repStatus(sel,by){
  sum(off,targetKnown?DK.reduce((z,d)=>z+DT[d],0):null,'INDORE REGION GRAND TOTAL','REGION TOTAL');
  return rows;
 }
-function repMonthTargets(sel,by){const all=repOffices(),out=[by==='div'?['Division','Monthly Target','Net Addition Achievement','Achievement %']:['Division','Sub Division','Monthly Target','Net Addition Achievement','Achievement %']];const calc=(list,fy,d,sd)=>{const valid=list.filter(r=>r.m[sel]),net=valid.reduce((z,r)=>z+r.m[sel].n,0),t=fy==null?null:Math.round(fy/12);return by==='div'?[d,repInt(t),valid.length?net:'',valid.length&&t>0?repPct(net,t):'']:[d,sd,repInt(t),valid.length?net:'',valid.length&&t>0?repPct(net,t):'']};DK.forEach(d=>{const allD=all.filter(r=>r.div===d);if(by==='sd')(SDT[d]||[]).forEach(([sd,fy])=>out.push(calc(allD.filter(r=>r.sd===sd),fy,LBL[d],cap(sd))));out.push(calc(allD,DT[d],by==='div'?LBL[d]:'TOTAL '+LBL[d],by==='sd'?'DIVISION TOTAL':null))});out.push(calc(all,DK.every(d=>DT[d]!=null)?DK.reduce((z,d)=>z+DT[d],0):null,'INDORE REGION TOTAL',by==='sd'?'REGION TOTAL':null));return out}
+function repMonthTargets(sel,by){
+ const all=repOffices(),isSD=by==='sd';
+ const out=[['Division',...(isSD?['Sub Division']:[]),'Monthly Net Addition Target','Accounts Opened','Accounts Closed','Net Addition','Net Addition Achievement %']];
+ const add=(list,fy,d,sd)=>{
+  const a=list.reduce((sum,r)=>{
+   const m=r.m[sel];
+   if(m){sum.available++;sum.o+=m.o;sum.c+=m.c;sum.n+=m.n}
+   return sum;
+  },{available:0,o:0,c:0,n:0});
+  const t=fy==null?null:Math.round(fy/12);
+  out.push([d,...(isSD?[sd]:[]),repInt(t),...(a.available?[a.o,a.c,a.n]:['','','']),a.available?repPct(a.n,t):'']);
+ };
+ DK.forEach(d=>{
+  const list=all.filter(r=>r.div===d),label=LBL[d]||d;
+  if(isSD)(SDT[d]||[]).forEach(([sd,fy])=>add(list.filter(r=>r.sd===sd),fy,label,cap(sd)));
+  add(list,DT[d],isSD?'TOTAL '+label:label,'DIVISION TOTAL');
+ });
+ add(all,DK.every(d=>DT[d]!=null)?DK.reduce((z,d)=>z+DT[d],0):null,'INDORE REGION TOTAL','REGION TOTAL');
+ return out;
+}
 function repMatrix(sel,regionOnly){const all=repOffices(),ms=RP.FY.filter(m=>m<=sel),out=[['Division','Month','Monthly Target','Net Addition Achievement','% Achievement','Shortfall']];const divs=regionOnly?['REGION']:DK;const sum=(d,m)=>{const os=all.filter(r=>(d==='REGION'||r.div===d)&&r.m[m]),v=os.reduce((z,r)=>z+r.m[m].n,0);return os.length?v:null};const annual=d=>d==='REGION'?DK.reduce((a,k)=>a+(DT[k]||0),0):DT[d];
  for(const d of divs){let targetTotal=0,achTotal=0,complete=true;for(const m of ms){const fy=annual(d),t=fy==null?null:Math.round(fy/12),a=sum(d,m);out.push([d==='REGION'?'INDORE REGION':LBL[d],rpMn(m),repInt(t),a==null?'':a,t>0&&a!=null?repPct(a,t):'',t!=null&&a!=null?repInt(t-a):'']);if(t!=null)targetTotal=Math.round(annual(d)*(ms.indexOf(m)+1)/12);else complete=false;if(a!=null)achTotal+=a;else complete=false}out.push(['TOTAL '+(d==='REGION'?'INDORE REGION':LBL[d]),rpMn(RP.FY[0])+' to '+rpMn(sel),complete?repInt(targetTotal):'',complete?achTotal:'',complete&&targetTotal>0?repPct(achTotal,targetTotal):'',complete?repInt(targetTotal-achTotal):''])}return out}
  function repBottom4(sel,period,cls){
@@ -4351,18 +4370,22 @@ function repTable(kind,sel,period){
  const a=kind.split('_');return repRank(sel,period,a[0],a[1]==='pct'?'pct':'net',a[2]==='bottom');
 }
 function repPage(kind,sel,period){
- const rows=repTable(kind,sel,period),title='POSB '+kind.replace(/_/g,' ').toUpperCase()+' — '+repKindLabel(kind,sel,period);
+ const rows=repTable(kind,sel,period),monthly=kind==='monthly_div'||kind==='monthly_sd';
+ const title=(monthly?'POSB Monthly Target and Achievement — '+(kind==='monthly_sd'?'Sub Division-wise':'Division-wise'):'POSB '+kind.replace(/_/g,' ').toUpperCase())+' — '+repKindLabel(kind,sel,period);
+ const note=monthly?'Achievement % = Net Addition ÷ Monthly Net Addition Target × 100. Blank cells indicate unavailable data.':'POSB Open - Close = Net Addition · Data from published FY CSV and POSB uploads.';
  const esc0=x=>String(x==null?'':x).replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
- const h=rows[0]||[],data=rows.slice(1),isSD=['summary','status_sd','monthly_sd'].includes(kind),isGrouped=isSD;
+ const h=rows[0]||[],pc=monthly||kind==='summary'?h.flatMap((label,i)=>label.includes('%')?[i]:[]):[];
+ const data=rows.slice(1).map(row=>row.map((v,i)=>pc.includes(i)&&typeof v==='number'?v.toFixed(2)+'%':v));
+ const isSD=h.length>1&&['summary','status_sd','monthly_sd'].includes(kind),isGrouped=isSD;
  let groups=[];if(isGrouped){let current=[],key='';for(const r of data){const div=String(r[0]||'').replace(/^TOTAL\s+/i,'').trim();const isTotal=/^TOTAL /i.test(String(r[0]||''))||/INDORE REGION/i.test(String(r[0]||''));if(isTotal){if(current.length){groups.push({key,rows:current});current=[]}groups.push({key:div,rows:[r],total:true});key='';continue}if(key&&div!==key){groups.push({key,rows:current});current=[]}key=div;current.push(r)}if(current.length)groups.push({key,rows:current})}
  else groups=[{key:'',rows:data}];
- const html=()=>'<div class="sdh-region-page" style="width:1200px;max-width:none"><div class="sdh-banner"><small>INDIA POST · INDORE REGION</small><h1>'+esc0(title)+'</h1></div><div class="sdh-note">Mapping: '+(NM?'New':'Old')+' · '+(S.rx?'Sehore excluded':'Sehore included')+' · '+repKindLabel(kind,sel,period)+' · Blank means source unavailable</div><table class="sdh-region-table ess-table ess-target-table"><thead><tr>'+h.map(x=>'<th>'+esc0(x)+'</th>').join('')+'</tr></thead><tbody>'+groups.map(gr=>gr.total?gr.rows.map(r=>'<tr class="sdh-grand">'+r.map((v,i)=>'<td'+(i===0&&isSD?' colspan="2"':'')+'>'+esc0(v)+'</td>').filter((v,i)=>!isSD||i!==1).join('')+'</tr>').join(''):gr.rows.map((r,i)=>'<tr>'+(isGrouped?(i===0?'<td rowspan="'+gr.rows.length+'" class="ess-merged-division">'+esc0(r[0])+'</td>':'')+r.slice(1).map(v=>'<td>'+esc0(v)+'</td>').join(''):r.map(v=>'<td>'+esc0(v)+'</td>').join(''))+'</tr>').join('')).join('')+'</tbody></table></div>';
+ const html=()=>'<div class="sdh-region-page" style="width:1200px;max-width:none"><div class="sdh-banner"><small>INDIA POST · INDORE REGION</small><h1>'+esc0(title)+'</h1></div><div class="sdh-note">Mapping: '+(NM?'New':'Old')+' · '+(S.rx?'Sehore excluded':'Sehore included')+' · '+repKindLabel(kind,sel,period)+' · Blank means source unavailable</div><table class="sdh-region-table ess-table ess-target-table"><thead><tr>'+h.map(x=>'<th>'+esc0(x)+'</th>').join('')+'</tr></thead><tbody>'+groups.map(gr=>gr.total?gr.rows.map(r=>'<tr class="sdh-grand">'+r.map((v,i)=>'<td'+(i===0&&isSD?' colspan="2"':'')+'>'+esc0(v)+'</td>').filter((v,i)=>!isSD||i!==1).join('')+'</tr>').join(''):gr.rows.map((r,i)=>'<tr>'+(isGrouped?(i===0?'<td rowspan="'+gr.rows.length+'" class="ess-merged-division">'+esc0(r[0])+'</td>':'')+r.slice(1).map(v=>'<td>'+esc0(v)+'</td>').join(''):r.map(v=>'<td>'+esc0(v)+'</td>').join(''))+'</tr>').join('')).join('')+'</tbody></table>'+(monthly?'<div class="sdh-note">'+esc0(note)+'</div>':'')+'</div>';
  const native=()=>{
    const isSpan=isGrouped,body=data.map(row=>{
      const name=String(row[0]||''),total=/^(TOTAL |INDORE REGION)/i.test(name);
      return {k:total?(/INDORE REGION/i.test(name)?'grand':'tot'):'',g:total?'':(isSpan?name:''),c:row};
    });
-   return {title,sub:repKindLabel(kind,sel,period)+' · '+(NM?'New':'Old')+' Mapping',head:h,pc:[],neg:[],rows:body,span:isSpan,fw:isSpan?[1.5,1.6]:(kind.startsWith('bottom4')?[1.4,.6,1.8,2.9,1.0]:[2.1]),grp:kind.startsWith('bottom4'),fs:kind.startsWith('bottom4')?10:undefined,note:'POSB Open - Close = Net Addition · Data from published FY CSV and POSB uploads.'};
+   return {title,sub:repKindLabel(kind,sel,period)+' · '+(NM?'New':'Old')+' Mapping',head:h,pc:[],neg:[],rows:body,span:isSpan,fw:isSpan?[1.5,1.6]:(kind.startsWith('bottom4')?[1.4,.6,1.8,2.9,1.0]:[2.1]),grp:kind.startsWith('bottom4'),fs:kind.startsWith('bottom4')?10:undefined,note};
  };
  return {g:'sb',sb:'tbl',t:title,d:'Indore Region',pd:'Indore Region',html:()=>html().replace(/\bPAR\b/g,'Parcel'),build:native};
 }
@@ -4418,16 +4441,19 @@ function mainPages(monthOverride,kind){const sel=monthOverride||selM(),by=kind==
  return [{g:'sb',t:T.title,pd:'Indore Region',sb:'tbl',build:()=>build('prog',by,sel),html:()=>tblHTML(build('prog',by,sel))}];}
  function repPages(kind,sel,period){
   if(kind!=='matrix_div')return [repPage(kind,sel,period)];
-  const all=repMatrix(sel,false),head=all[0],list=[],parts=[];
+  const all=repTable(kind,sel,period),head=all[0],list=[];
+  if(head.length===1)return [repPage(kind,sel,period)];
+  let parts=[];
   for(const row of all.slice(1)){
    const name=String(row[0]||''),isTotal=name.startsWith('TOTAL ');
    if(isTotal){if(parts.length){parts.push(row);list.push(parts);parts=[]}}
    else parts.push(row);
   }
-  return list.map(rows=>{
+  return list.map(group=>{
+   const rows=group.map(row=>row.map((v,i)=>i===4&&typeof v==='number'?v.toFixed(2)+'%':v));
    const div=String(rows[0][0]||''),title='POSB Month-wise — '+div+' — '+rpMn(RP.FY[0])+' to '+rpMn(sel);
    const html=()=>'<div class="sdh-region-page ess-paper"><div class="sdh-banner"><small>INDIA POST · INDORE REGION</small><h1>'+title+'</h1></div><table class="sdh-region-table ess-table ess-target-table"><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr class="'+(i===rows.length-1?'sdh-grand':'')+'">'+r.map(v=>'<td>'+String(v??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-   return {g:'sb',t:title,d:div,pd:div,html,build:()=>({title,head,rows:rows.map((r,i)=>({k:i===rows.length-1?'tot':'',c:r})),fw:[1.7],pc:[],neg:[]})};
+   return {g:'sb',sb:'tbl',t:title,d:div,pd:div,html,build:()=>({title,sub:rpMn(RP.FY[0])+' to '+rpMn(sel),head,rows:rows.map((r,i)=>({k:i===rows.length-1?'tot':'',c:r})),fw:[1.7],pc:[],neg:[]})};
   });
  }
 
@@ -4718,7 +4744,20 @@ function cntAvgPages(){if(!cntAvgMonths().length)return[];return Object.keys(CNT
  const ord=g=>{const i=RPSEC.findIndex(x=>x[1].includes(g));return i<0?99:i};return P.map((p,i)=>[p,i]).sort((a,b)=>ord(a[0].g)-ord(b[0].g)||a[1]-b[1]).map(x=>x[0])}}
 
 {const _s=RP.sel;RP.sel=()=>scopeF(_s())}
-{const wrap=n=>{const o=window[n];window[n]=async function(sel,fn){const c=rpCfg(),sc=rpScope();if(sc==='REGION'||(sel&&sc!=='REGION_X'&&sc!=='REGION_R'))return o.call(this,sel,fn);const t=c.title;c.title=sc==='REGION_X'?'Indore Region (without Sehore)':sc==='REGION_R'?'Indore Region (without Sehore & RMS)':rpNm(sc);try{return await o.call(this,sel,fn)}finally{c.title=t}}};wrap('rpPPT');wrap('rpPDF')}
+{
+ const wrap=name=>{
+  const exportReport=window[name];
+  window[name]=async function(...args){
+   const [pages]=args,c=rpCfg(),scope=rpScope();
+   if(scope==='REGION'||(pages&&scope!=='REGION_X'&&scope!=='REGION_R'))return exportReport.apply(this,args);
+   const title=c.title;
+   c.title=scope==='REGION_X'?'Indore Region (without Sehore)':scope==='REGION_R'?'Indore Region (without Sehore & RMS)':rpNm(scope);
+   try{return await exportReport.apply(this,args)}finally{c.title=title}
+  };
+ };
+ wrap('rpPPT');
+ wrap('rpPDF');
+}
 
 /* ===================== INDORE REGION: WITH / WITHOUT SEHORE ===================== */
 const RGX={on:false,NBD:NB.DIVO.slice()};
@@ -6392,7 +6431,7 @@ function pagesXLSX(pages,fname){
    let html='';try{html=typeof p.html==='function'?p.html():String(p.html||'')}catch(e){console.warn(e);return}
    host.innerHTML=html;
    const tabs=[...host.querySelectorAll('table')].filter(t=>t.rows&&t.rows.length&&!t.querySelector('table'));
-   const title=String(p.t||('Report '+(pi+1)));
+   const title=(p.reportMonth?mFull(p.reportMonth)+' · ':'')+String(p.t||('Report '+(pi+1)));
    tabs.forEach((t,ti)=>{
     let ws;try{ws=XLSX.utils.table_to_sheet(t)}catch(e){console.warn(e);return}
     const rg=ws['!ref']?XLSX.utils.decode_range(ws['!ref']):null;
@@ -6484,6 +6523,8 @@ const ESS=(()=>{
  ['bo_all_fy','BO Booking Performance — All Articles > 10, Cumulative FY'],
  ['so_mo','SO Booking Performance — All Articles > 200, Current Month'],
  ['so_all_fy','SO Booking Performance — All Articles > 200, Cumulative FY'],
+ ['so_all100','SO Booking Performance — All Articles > 100, Current Month'],
+ ['so_all100_fy','SO Booking Performance — All Articles > 100, Cumulative FY'],
  ['so_par','SO Booking Performance — Parcel > 50, Current Month'],
  ['so_par_fy','SO Booking Performance — Parcel > 50, Cumulative FY'],
  ['division_bottom4_now','Common List — Bottom 4 SO per Division, Current Month (All Articles)'],
@@ -6513,20 +6554,26 @@ const ESS=(()=>{
   ['posb_art_bottom4_so','POSB+ARTICLE BOTTOM 4 — SO per Division (A/c Open / Close / Net + MO / Parcel / IRGB)'],
  ['posb_matrix_region','POSB — Indore Region Month-wise Target / Net Addition / % / Shortfall']];
  const all=main.concat(special,posbItems), names=Object.fromEntries(all);
- let posbPeriod='month';let selected={}, imported=[], options={sehore:false,rms:false},month='',pages=[],ready=false,viewer=null,building=false;let pendingRefresh=false;
+ let posbPeriod='month';let selected={}, imported=[], options={sehore:false,rms:false},selectedMonths=[],pages=[],ready=false,viewer=null,building=false;let pendingRefresh=false,revision=0;
  const storage='indore_essential_reports_v2';
  try{const s=JSON.parse(localStorage.getItem(storage)||'{}');selected=s.selected||{};imported=s.imported||[];options={...options,...(s.options||{})}}catch(e){}
  const save=()=>{try{localStorage.setItem(storage,JSON.stringify({selected,imported,options}))}catch(e){console.warn('Essential settings storage',e)}};
  const escv=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=n=>Number(n||0).toLocaleString('en-IN');
  const norm=x=>SD_NAME_RESOLVE.d(x), ignore=d=>(!options.sehore&&norm(d)==='SEHORE')||(!options.rms&&norm(d)==='INDORE RMS');
- const avail=()=>[...new Set([...NB.months(),...FY_SHEETS.months()])].filter(m=>m>='2026-04'&&m<='2027-03').sort();
- const active=()=>{const d=new Date(),now=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');return avail().filter(m=>m<=now)};
- const current=()=>month&&avail().includes(month)?month:(active().at(-1)||avail().at(-1)||'2026-11');
- const months=()=>[...new Set([...active().filter(m=>m<=current()),current()])].sort();
+ const articleMonths=()=>[...new Set([...NB.months(),...FY_SHEETS.months()])].filter(m=>m>='2026-04'&&m<='2027-03').sort();
+ const avail=()=>[...new Set([...articleMonths(),...(typeof SBX==='undefined'?[]:SBX._S.months)])].filter(m=>m>='2026-04'&&m<='2027-03').sort();
+ const active=()=>{const d=new Date(),now=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');return articleMonths().filter(m=>m<=now)};
+ const reportMonths=()=>{
+  const available=avail(),chosen=selectedMonths.filter(m=>available.includes(m)).sort();
+  return chosen.length?chosen:[active().at(-1)||available.at(-1)||'2026-11'];
+ };
+ const current=()=>reportMonths().at(-1);
+ const months=(m=current())=>[...new Set([...active().filter(x=>x<=m),m])].sort();
+ const monthTag=()=>reportMonths().join('_');
  const allOff=()=>sdrOffs();
  let aggKey="",aggValue=null;
- const aggregate=()=>CENTRAL_ARTICLES.offices({months:months(),sehore:options.sehore,rms:options.rms});
+ const aggregate=(m=current())=>CENTRAL_ARTICLES.offices({months:months(m),sehore:options.sehore,rms:options.rms});
  const wrapper=(title,body,subtitle='')=>`<div class="sdh-region-page ess-paper"><div class="sdh-banner"><small>INDIA POST · INDORE REGION</small><h1>${escv(title)}</h1></div><div class="sdh-report-subtitle"><strong>INDORE REGION</strong><span>${escv(subtitle||'FY 2026–27')}</span></div>${body}<div class="sdh-note">Data: uploaded / published office-wise booking source · Mapping: ${NM?'New':'Old'} · Sehore ${options.sehore?'included':'excluded'} · RMS ${options.rms?'included':'excluded'}</div></div>`;
  const table=(headers,rows,opts={})=>`<table class="sdh-region-table ess-table"><thead><tr>${headers.map(x=>'<th>'+escv(x)+'</th>').join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr class="${r._total?'sdh-grand':''}">${r.cells.map((c,j)=>`<td>${typeof c==='number'?fmt(c):escv(c)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${headers.length}">No data available in the selected period</td></tr>`}</tbody></table>`;
  const pg=(id,title,html,meta={})=>({g:'essential',t:title,d:'Indore Region',pd:'Indore Region',eid:id,html:()=>String(typeof html==='function'?html():html).replace(/\bPAR\b/g,'Parcel'),...meta});
@@ -6535,8 +6582,8 @@ const ESS=(()=>{
  const eligibleSO=o=>!CENTRAL_ARTICLES.isNonBooking(o)&&String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,'')==='SO'&&SD_NAME_RESOLVE.known(o.div,o.sd)!==false;
  // Each cumulative page has previous FY months, current month, and cumulative totals separately.
  // Build from the identical official targets and verified Office ID booking allocations.
- const target=(id)=>{
-  const m=current(),fy=id.startsWith('fy_'),sd=id.endsWith('_sd'),ms=fy?months():[m];
+ const target=(id,m)=>{
+  const fy=id.startsWith('fy_'),sd=id.endsWith('_sd'),ms=fy?months(m):[m];
   const prev=ms.filter(x=>x!==m),roll=new Map();
   const targetRows=CENTRAL_ARTICLES.targetRows();
   const targetMonth=x=>{const z=String(x).match(/(20\d{2})-(\d{1,2})/);if(z)return z[1]+'-'+z[2].padStart(2,'0');const a=String(x).match(/([A-Za-z]{3,9})[\s\-/]*(\d{2,4})/);if(!a)return '';const idx=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(a[1].slice(0,3).toLowerCase());return idx<0?'':(a[2].length===2?'20':'')+a[2]+'-'+String(idx+1).padStart(2,'0')};
@@ -6545,7 +6592,7 @@ const ESS=(()=>{
    const vert=/PARCEL/i.test(v)?'Parcel':/IRGB|INTERNATIONAL/i.test(v)?'IRGB':/MO|MAIL/i.test(v)?'MO':null;if(!vert)continue;
    const a=make(dk,sk,vert),n=Number(t)||0;a[tm===m?'curT':'prevT']+=n;a.t+=n;
   }
-  for(const o of aggregate()){const d=norm(o.div),s=SD_NAME_RESOLVE.sd(d,o.sd);for(const [v,field] of [['MO','mo'],['Parcel','par'],['IRGB','irgb']]){
+  for(const o of aggregate(m)){const d=norm(o.div),s=SD_NAME_RESOLVE.sd(d,o.sd);for(const [v,field] of [['MO','mo'],['Parcel','par'],['IRGB','irgb']]){
    const a=make(d,s,v);const now=metric(o,field,m),older=prev.reduce((z,mo)=>z+metric(o,field,mo),0);
    a.curA+=now;a.prevA+=older;a.a+=now+older;
   }}
@@ -6569,8 +6616,8 @@ const ESS=(()=>{
   });
   return verticalPages;
  };
- const ly=(id)=>{
-  const detailed=id==='ly_sd',m=current(),off=allOff(),valid=[...new Set(Object.values(off).filter(o=>!ignore(o.dv)&&o.sd).map(o=>norm(o.dv)))].sort();
+ const ly=(id,m)=>{
+  const detailed=id==='ly_sd',off=allOff(),valid=[...new Set(Object.values(off).filter(o=>!ignore(o.dv)&&o.sd).map(o=>norm(o.dv)))].sort();
   const pages=[];for(const vert of ['MO','PARCEL','IRGB']){
    const rows=[],total={last:0,now:0,validLast:true,validNow:true};
    for(const d of valid){const subs=[...new Set(Object.values(off).filter(o=>norm(o.dv)===d&&o.sd).map(o=>o.sd))].sort();const child=[];
@@ -6582,8 +6629,8 @@ const ESS=(()=>{
    pages.push(pg(id,artTitle(vert,names[id]),wrapper(artTitle(vert,names[id]),table(['Division',...(detailed?['Sub Division']:[]),mFull(String(+m.slice(0,4)-1)+m.slice(4))+' (FY 2025–26)',mFull(m)+' (FY 2026–27)','Growth / Decline'],rows),mFull(m)+' versus '+mFull(String(+m.slice(0,4)-1)+m.slice(4)))));
   }return pages;
  };
-  const summaries=id=>{
-   const m=current(),isDaily=id==='daily',ms=isDaily?[m]:months(),head=['Date','MO','Parcel','IRGB','Total'],rows=[];
+  const summaries=(id,m)=>{
+   const isDaily=id==='daily',ms=isDaily?[m]:months(m),head=['Date','MO','Parcel','IRGB','Total'],rows=[];
    if(isDaily){
     const dates=[...new Set([...FY_SHEETS.daily().keys(),...Object.keys(NB.S.offD||{})])].filter(d=>d.startsWith(m)).sort();
     for(const date of dates){const entry=CENTRAL_ARTICLES.forDate(date);if(!entry)continue;
@@ -6600,8 +6647,8 @@ const ESS=(()=>{
    const total=[0,0,0,0];for(const r of rows)for(let i=1;i<5;i++)if(typeof r.cells[i]==='number')total[i-1]+=r.cells[i];
    rows.push({_total:true,cells:['GRAND TOTAL',...total]});return pg(id,names[id],wrapper(names[id],table(head,rows),mFull(m)));
   };
-  const divisionDaily=()=>{
-   const m=current(),dates=[...new Set([...FY_SHEETS.daily().keys(),...Object.keys(NB.S.offD||{})])].filter(d=>d.startsWith(m)).sort();
+  const divisionDaily=m=>{
+   const dates=[...new Set([...FY_SHEETS.daily().keys(),...Object.keys(NB.S.offD||{})])].filter(d=>d.startsWith(m)).sort();
    const valid=dates.map(date=>({date,entry:CENTRAL_ARTICLES.forDate(date)})).filter(x=>x.entry);
    const divisions=[...new Set(valid.flatMap(x=>[...x.entry.D.keys()]))].filter(d=>!ignore(d)).sort();
    return divisions.map(d=>{
@@ -6615,19 +6662,19 @@ const ESS=(()=>{
   const excludedBooking=o=>CENTRAL_ARTICLES.isNonBooking(o);
  const reportOffice=o=>!excludedBooking(o)&&/^(SO|HO|OTHER|BPC|BNPL)$/.test(String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,''))&&
     (SD_NAME_RESOLVE.known(o.div,o.sd)!==false);
- const rank=id=>{
-  const O=aggregate(),m=current(),isSub=/(?:top|bottom)_sd_/.test(id),isSO=id.startsWith('bottom_')&&/_par_|_mo_/.test(id)&&!isSub,
+ const rank=(id,m)=>{
+  const O=aggregate(m),isSub=/(?:top|bottom)_sd_/.test(id),isSO=id.startsWith('bottom_')&&/_par_|_mo_/.test(id)&&!isSub,
    top=id.startsWith('top_'),fy=id.endsWith('_fy'),field=/_irgb/.test(id)?'irgb':/_par_|_sd_par/.test(id)?'par':/_mo_|_sd_mo/.test(id)?'mo':'total';
   let a=[];
   if(isSub){const map=new Map();for(const o of O){if(excludedBooking(o)||!o.sd||o.sd==='(No Sub Division)'||SD_NAME_RESOLVE.known(o.div,o.sd)===false)continue;
    const k=norm(o.div)+'|'+SD_NAME_RESOLVE.norm(o.sd),z=map.get(k)||{id:k,name:o.sd,div:norm(o.div),cl:'SD',monthly:{},par:0,mo:0,irgb:0,total:0};
-   for(const f of ['par','mo','irgb','total'])z[f]+=metric(o,f,fy?null:m);for(const mm of months()){const zmo=z.monthly[mm]||(z.monthly[mm]={mo:0,par:0,irgb:0,total:0});for(const f of ['par','mo','irgb','total'])zmo[f]+=metric(o,f,mm)}map.set(k,z)}a=[...map.values()]
+   for(const f of ['par','mo','irgb','total'])z[f]+=metric(o,f,fy?null:m);for(const mm of months(m)){const zmo=z.monthly[mm]||(z.monthly[mm]={mo:0,par:0,irgb:0,total:0});for(const f of ['par','mo','irgb','total'])zmo[f]+=metric(o,f,mm)}map.set(k,z)}a=[...map.values()]
   }else a=O.filter(o=>isSO?eligibleSO(o):reportOffice(o));
   const value=x=>isSub?x[field]:metric(x,field,fy?null:m);
   a=a.sort((x,y)=>top?value(y)-value(x)||x.name.localeCompare(y.name):value(x)-value(y)||x.name.localeCompare(y.name)).slice(0,10);
   const combined=!isSO&&field==='total';
-  const hdr=['Rank',isSub?'Sub Division':'Office','Division',...(isSub?[]:['Class']),...(combined||isSub?['MO','Parcel','IRGB']:[]),...(fy?months().map(mFull):[]),'Total '+(field==='par'?'Parcel':field==='mo'?'MO':field==='irgb'?'IRGB':'MO + Parcel + IRGB')];
-  const rows=a.map((x,i)=>({cells:[i+1,x.name,x.div,...(isSub?[]:[x.cl]),...(combined||isSub?['mo','par','irgb'].map(f=>isSub?x[f]:metric(x,f,fy?null:m)):[]),...(fy?months().map(m0=>metric(x,field,m0)):[]),value(x)]}));
+  const hdr=['Rank',isSub?'Sub Division':'Office','Division',...(isSub?[]:['Class']),...(combined||isSub?['MO','Parcel','IRGB']:[]),...(fy?months(m).map(mFull):[]),'Total '+(field==='par'?'Parcel':field==='mo'?'MO':field==='irgb'?'IRGB':'MO + Parcel + IRGB')];
+  const rows=a.map((x,i)=>({cells:[i+1,x.name,x.div,...(isSub?[]:[x.cl]),...(combined||isSub?['mo','par','irgb'].map(f=>isSub?x[f]:metric(x,f,fy?null:m)):[]),...(fy?months(m).map(m0=>metric(x,field,m0)):[]),value(x)]}));
   return pg(id,names[id]+(!isSub&&combined?' (Excluding BO)':''),wrapper(names[id]+(!isSub&&combined?' — EXCLUDING BO':''),table(hdr,rows),fy?'Cumulative April to '+mFull(m):mFull(m)));
  };
   const artAsOf=ms=>{const last=ms&&ms.length?ms[ms.length-1]:'';if(!last)return 'Article count: data not available';
@@ -6638,9 +6685,9 @@ const ESS=(()=>{
   }catch(e){console.warn(e)}
   return 'Article count: '+mFull(last)};
  const posbNote=P=>P&&P.map&&P.map.size?'POSB data ('+P.label+') up to '+P.asOf.text+(P.asOf.partial?' (month to date)':''):'POSB data not available for this period';
- const posbArt=id=>{
-  const cls=id.endsWith('_so')?'SO':'BO',m=current(),B=SBX.bottom4Art(m,posbPeriod,cls),
-   artMs=B.ms.filter(x=>avail().includes(x)),
+ const posbArt=(id,m)=>{
+  const cls=id.endsWith('_so')?'SO':'BO',B=SBX.bottom4Art(m,posbPeriod,cls),
+   artMs=B.ms.filter(x=>articleMonths().includes(x)),
    art=artMs.length?CENTRAL_ARTICLES.offices({months:artMs,sehore:true,rms:true}):[],
    map=new Map(art.map(o=>[String(o.id).trim(),o])),
    sum=(o,f)=>artMs.reduce((z,mo)=>z+((o&&o.monthly&&o.monthly[mo]&&o.monthly[mo][f])||0),0),
@@ -6650,9 +6697,9 @@ const ESS=(()=>{
    note='<div class="sdh-note">'+escv(posbNote({map:{size:B.rows.length},label:B.label,asOf:B.asOf})+'  |  '+artAsOf(artMs)+'  |  Bottom 4 '+cls+' per division ranked by POSB Net Addition; MO / Parcel / IRGB are for the same period.')+'</div>';
   return pg(id,title,wrapper(title,table(headers,rows)+note,B.label));
  };
- const divisionBottom4=id=>{
-  const m=current(),fy=id.endsWith('_fy'),byDivision=new Map();
-  for(const o of aggregate()){
+ const divisionBottom4=(id,m)=>{
+  const fy=id.endsWith('_fy'),byDivision=new Map();
+  for(const o of aggregate(m)){
    if(!eligibleSO(o))continue;
    const d=norm(o.div),group=byDivision.get(d)||[];group.push(o);byDivision.set(d,group);
   }
@@ -6662,23 +6709,25 @@ const ESS=(()=>{
    const bottom=offices.sort((a,b)=>metric(a,'total',fy?null:m)-metric(b,'total',fy?null:m)||String(a.name).localeCompare(String(b.name))||String(a.id).localeCompare(String(b.id))).slice(0,4);
    bottom.forEach((o,i)=>rows.push({cells:[d,i+1,o.sd,o.id,o.name,metric(o,'mo',fy?null:m),metric(o,'par',fy?null:m),metric(o,'irgb',fy?null:m),metric(o,'total',fy?null:m),...(()=>{const z=P.map.get(String(o.id).trim());return z?[z.o,z.c,z.n]:['-','-','-']})()]}));
   }
-  const note='<div class="sdh-note">'+escv(posbNote(P)+'  |  '+artAsOf(fy?months():[m])+'  |  Bottom 4 ranked by All Articles; A/c Open / Close / Net Addition are POSB figures of the same office.')+'</div>';
+  const note='<div class="sdh-note">'+escv(posbNote(P)+'  |  '+artAsOf(fy?months(m):[m])+'  |  Bottom 4 ranked by All Articles; A/c Open / Close / Net Addition are POSB figures of the same office.')+'</div>';
   return pg(id,names[id],wrapper(names[id],table(headers,rows)+note,fy?'April to '+mFull(m)+' — cumulative':mFull(m)+' — current month'));
  };
  const csv=(rows,filename)=>{const line=rows.map(r=>r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(',')).join('\r\n');const blob=new Blob(['\ufeff'+line],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),500)};
- const nil=id=>{
-  const O=aggregate(),m=current(),bo=id.startsWith('bo_'),isNilFY=id==='bo_nil_fy',isFY=isNilFY||id.endsWith('_fy'),parcel=id.startsWith('so_par')||isNilFY,
-   cut=isNilFY?0:bo?10:parcel?50:200,field=parcel?'par':'total',groups=new Map();
+ const nil=(id,m)=>{
+  const O=aggregate(m),bo=id.startsWith('bo_'),isNilFY=id==='bo_nil_fy',isFY=isNilFY||id.endsWith('_fy'),parcel=id.startsWith('so_par')||isNilFY,
+   cut=isNilFY?0:bo?10:parcel?50:id.startsWith('so_all100')?100:200,field=parcel?'par':'total',groups=new Map();
   for(const o of O){if(excludedBooking(o))continue;const cl=String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,'');if(!(bo?(cl==='BO'||cl.includes('BRANCHOFFICE')):(cl==='SO'||cl.includes('SUBOFFICE'))))continue;
    const key=norm(o.div)+'|'+o.sd,g=groups.get(key)||{d:o.div,sd:o.sd,off:[],zero:[],above:[]};g.off.push(o);const v=metric(o,field,isFY?null:m);if(v===0)g.zero.push(o);if(!isNilFY&&v>cut)g.above.push(o);groups.set(key,g);
   }
-  const list=[...groups.values()].sort((a,b)=>a.d.localeCompare(b.d)||a.sd.localeCompare(b.sd)),hdr=['Division','Sub Division','No. of '+(bo?'BO':'SO'),isNilFY?'Nil Parcel Booking':'Zero '+(parcel?'Parcel':'All Article')+' Booking',...(!isNilFY?['More than '+cut,'Above '+cut+' %']:[])];
+  const list=[...groups.values()].sort((a,b)=>a.d.localeCompare(b.d)||a.sd.localeCompare(b.sd)),booking=parcel?'Parcel':'Article',
+   hdr=['Division','Sub Division',bo?'Total Branch Offices':'Total Sub Offices',parcel?'Nil Parcel Booking Offices':'Nil Booking Offices',
+    ...(isNilFY?[]:['Offices with More Than '+cut+' '+booking+' Bookings','% of Offices with More Than '+cut+' '+booking+' Bookings'])];
   const rows=[];let groupDiv='',dt={off:0,zero:0,above:0},rt={off:0,zero:0,above:0};const addTotal=(name,t)=>rows.push({_total:true,cells:[name,'TOTAL',t.off,t.zero,...(!isNilFY?[t.above,t.off?(100*t.above/t.off).toFixed(2)+'%':'—']:[])]});for(const g of list){if(groupDiv&&g.d!==groupDiv){addTotal(groupDiv+' TOTAL',dt);dt={off:0,zero:0,above:0}}groupDiv=g.d;rows.push({cells:[g.d,g.sd,g.off.length,g.zero.length,...(!isNilFY?[g.above.length,g.off.length?(100*g.above.length/g.off.length).toFixed(2)+'%':'0.00%']:[])]});for(const t of [dt,rt]){t.off+=g.off.length;t.zero+=g.zero.length;t.above+=g.above.length}}if(groupDiv)addTotal(groupDiv+' TOTAL',dt);addTotal('INDORE REGION GRAND TOTAL',rt);
-  const html=wrapper(names[id],table(hdr,rows)+`<p class="sdh-note">${parcel?'Parcel only':'All Articles = MO + Parcel + IRGB'}. Threshold strictly greater than ${cut}. Office lists: use the download controls beside the report preview.</p>`,isFY?'FY cumulative through '+mFull(m):mFull(m));
+  const html=wrapper(names[id],table(hdr,rows)+`<p class="sdh-note">${parcel?'Parcel only':'All Articles = MO + Parcel + IRGB'}. ${isNilFY?'':'Threshold strictly greater than '+cut+'. '}Office lists: use the download controls beside the report preview.</p>`,isFY?'FY cumulative through '+mFull(m):mFull(m));
   return pg(id,names[id],html,{lists:list.map(g=>({label:g.d+' / '+g.sd,rows:[['Office ID','Office Name','Class','Division','Sub Division','MO','Parcel','IRGB','All Articles'],...g.zero.map(o=>[o.id,o.name,o.cl,o.div,o.sd,metric(o,'mo',isFY?null:m),metric(o,'par',isFY?null:m),metric(o,'irgb',isFY?null:m),metric(o,'total',isFY?null:m)])]})),groups:list,listingFY:isFY});
  };
- const growth=(id)=>{
-  const m=current(),[yr,mn]=m.split('-').map(Number),pd=new Date(yr,mn-2,1),prior=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0');
+ const growth=(id,m)=>{
+  const [yr,mn]=m.split('-').map(Number),pd=new Date(yr,mn-2,1),prior=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0');
   const vert=id.endsWith('_mo')?'mo':id.endsWith('_par')?'par':'irgb',sd=id.includes('_sd_');
   // Only actual uploaded daily dates determine the comparison period; never assume today's day.
   const keys=[...FY_SHEETS.daily().keys(),...Object.keys(NB.S.offD||{})].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d.startsWith(m+'-')).sort();
@@ -6726,12 +6775,33 @@ const ESS=(()=>{
   const html='<table class="sdh-region-table ess-table ess-target-table"><thead><tr>'+th+'<th>'+escv(fmtRange(prior))+'</th><th>'+escv(fmtRange(m))+'</th><th>Growth %</th></tr></thead><tbody>'+body+'</tbody></table>';
   return pg(id,title,wrapper(title,empty+warning+html,'Compared actual date ranges: '+fmtRange(prior)+' versus '+fmtRange(m)));
  };
- const create=id=>{if(id.startsWith('growth_mom_'))return [growth(id)];if(id.startsWith('posb_art_bottom4_'))return [posbArt(id)];if(id.startsWith('posb_')){const kind=id.slice(5);return SBX.essentialPages(kind,current(),posbPeriod)};if(id.startsWith('target_')||id.startsWith('fy_'))return target(id);if(id.startsWith('ly_'))return ly(id);if(id==='daily_div')return divisionDaily();if(id==='daily'||id==='monthly')return [summaries(id)];if(id==='division_bottom4_now'||id==='division_bottom4_fy')return [divisionBottom4(id)];if(['bo_mo','bo_all_fy','so_mo','so_all_fy','so_par','so_par_fy','bo_nil_fy'].includes(id))return [nil(id)];return [rank(id)]};
+ const create=(id,m)=>{
+  if(id.startsWith('growth_mom_'))return [growth(id,m)];
+  if(id.startsWith('posb_art_bottom4_'))return [posbArt(id,m)];
+  if(id.startsWith('posb_'))return SBX_ESS(SBX.essentialPages(id.slice(5),m,posbPeriod));
+  if(id.startsWith('target_')||id.startsWith('fy_'))return target(id,m);
+  if(id.startsWith('ly_'))return ly(id,m);
+  if(id==='daily_div')return divisionDaily(m);
+  if(id==='daily'||id==='monthly')return [summaries(id,m)];
+  if(id.startsWith('division_bottom4_'))return [divisionBottom4(id,m)];
+  if(/^(bo|so)_(mo|all|all100|par|nil)(?:_fy)?$/.test(id))return [nil(id,m)];
+  return [rank(id,m)];
+ };
+ function* selectedReports(ids){
+  const builtIn=ids.filter(id=>!id.startsWith('import_'));
+  for(const m of reportMonths())for(const id of builtIn)yield {id,m};
+  for(const id of ids)if(id.startsWith('import_'))yield {id,m:''};
+ }
+ const createPages=({id,m})=>{
+  if(!m){const p=imported[Number(id.slice(7))];return p?[pg(id,p.title,p.html)]:[]}
+  return create(id,m).map(p=>({...p,eid:id,reportMonth:m}));
+ };
+ const pageTitle=p=>p.reportMonth?mFull(p.reportMonth)+' · '+p.t:p.t;
  // AUTHORITATIVE reconciliation. Raw source totals are independently read from FY_SHEETS.values / NB.vals.
  // PDF allocations are independently read from the mapping-based aggregate; unmapped IDs never become new subdivisions.
   const fixedRoster=()=>CENTRAL_ARTICLES.fixedRoster();
  const unresolved=()=>{
-   const dir=allOff(),roster=fixedRoster(),bad=new Map(),periods=months();
+   const dir=allOff(),roster=fixedRoster(),bad=new Map(),periods=auditMonths();
    for(const m of periods){
      const src=FY_SHEETS.MONTHS.includes(m)?(FY_SHEETS.hasMonth(m)?FY_SHEETS.values(m):{}):(NB.vals(m)||{});
      for(const [id,v] of Object.entries(src)){
@@ -6757,13 +6827,14 @@ const ESS=(()=>{
    const selectSub=x=>'<select id="ess-fix-s-'+escv(x.id)+'"><option value="">Select existing Sub Division</option>'+subs(x.d).map(sd=>'<option value="'+escv(sd)+'" '+(SD_NAME_RESOLVE.norm(sd)===x.sd?'selected':'')+'>'+escv(sd)+'</option>').join('')+'</select>';
    return '<details open style="margin:12px 0"><summary><b>⚠ '+entries.length+' Office IDs require your mapping decision (no new Sub Divisions created)</b></summary><div class="wrap" style="max-height:410px;overflow:auto"><table class="s2"><tr><th>Office ID</th><th>Office Name</th><th>Month(s)</th><th>MO</th><th>Parcel</th><th>IRGB</th><th>Why error?</th><th>Assign to a FIXED Division and Sub Division</th></tr>'+entries.map(x=>'<tr><td>'+escv(x.id)+'</td><td>'+escv(x.name)+'</td><td>'+escv([...x.months].join(', '))+'</td><td>'+fmt(x.mo)+'</td><td>'+fmt(x.par)+'</td><td>'+fmt(x.irgb)+'</td><td>'+escv(x.reason)+'</td><td>'+dropdown(x)+' '+selectSub(x)+' <button class="b sm" onclick="ESS.saveMapping(\''+escv(x.id)+'\')">Save &amp; Recheck</button></td></tr>').join('')+'</table></div><div class="hint">Assignment is saved locally in this browser. It corrects report allocation, not the source Google Sheet; publish the same fix in the master mapping for other devices.</div></details>';
  };
+ const auditMonths=()=>[...new Set(reportMonths().flatMap(m=>months(m)))].sort();
  const audit=()=>{
-   const box=document.getElementById('essAudit'),issues=[],rows=[],mapping=allOff(),O=aggregate(),roster=fixedRoster(),missing=unresolved();
+   const box=document.getElementById('essAudit'),issues=[],rows=[],mapping=allOff(),O=CENTRAL_ARTICLES.offices({months:auditMonths(),sehore:options.sehore,rms:options.rms}),roster=fixedRoster(),missing=unresolved();
    const add=(m,scope,k,a,b)=>{if(a!==b)issues.push(m+' · '+scope+' · '+k+': source '+fmt(a)+' ≠ report '+fmt(b)+' (difference '+fmt(a-b)+')')};
    const rawTotals=new Map(),repTotals=new Map();
    const get=()=>({mo:0,par:0,irgb:0,total:0});
    const plus=(a,v)=>{a.mo+=v.mo;a.par+=v.par;a.irgb+=v.irgb;a.total+=v.mo+v.par+v.irgb};
-   for(const m of months()){
+   for(const m of auditMonths()){
      const hist=FY_SHEETS.MONTHS.includes(m);
      if(hist&&!FY_SHEETS.hasMonth(m)){issues.push(m+' HISTORICAL SOURCE UNAVAILABLE — April–October Google Sheet must be loaded');continue}
      const src=hist?FY_SHEETS.values(m):(NB.vals(m)||{});
@@ -6797,7 +6868,7 @@ const ESS=(()=>{
    for(const k of ['mo','par','irgb','total'])add('APR–'+current(),'CUMULATIVE',k.toUpperCase(),srcFY[k],pdfFY[k]);
    rows.push({_total:true,cells:['FY CUMULATIVE','April to '+mFull(current()),srcFY.mo,srcFY.par,srcFY.irgb,srcFY.total,pdfFY.mo,pdfFY.par,pdfFY.irgb,pdfFY.total]});
    if(!roster.size)issues.push('FIXED SUB DIVISION MASTER MISSING — refresh old/new office mapping');
-    issues.push(...CENTRAL_ARTICLES.audit({months:months(),sehore:options.sehore,rms:options.rms}).issues);
+    issues.push(...CENTRAL_ARTICLES.audit({months:auditMonths(),sehore:options.sehore,rms:options.rms}).issues);
    if(FY_SHEETS.errors().length)issues.push(...FY_SHEETS.errors().map(x=>'GOOGLE SOURCE: '+x));
    const targetRows=CENTRAL_ARTICLES.targetRows();
    if(!targetRows.length)issues.push('TARGET MASTER NOT LOADED — target 0 is unverified');
@@ -6806,18 +6877,18 @@ const ESS=(()=>{
    if(pages.length){
      for(const p of pages){
        if(p.targetAudit){const key=p.targetAudit.v==='Parcel'?'par':p.targetAudit.v.toLowerCase();
-         const expected=p.eid.startsWith('fy_')?srcFY[key]:(rawTotals.get(current())||get())[key];
-         add(current(),'PDF PAGE '+p.t,key.toUpperCase(),expected,p.targetAudit.a);
+         const m=p.reportMonth||current(),period=p.eid.startsWith('fy_')?months(m):[m];
+         const expected=period.reduce((sum,x)=>sum+(rawTotals.get(x)||get())[key],0);
+         add(m,'PDF PAGE '+p.t,key.toUpperCase(),expected,p.targetAudit.a);
        }
        if(p.eid&&p.eid.startsWith('import_'))issues.push('IMPORTED PDF PAGE '+p.t+' is a saved static snapshot — cannot independently verify against current CSV/Sheets. Regenerate it from the source section before official use');
      }
 
-     const pageMonths=new Set(months());
      for(const p of pages){if(p.eid==='monthly'){
-       for(const m of pageMonths)if(!rawTotals.has(m))issues.push('PDF MONTHLY SUMMARY includes '+m+' without source verification');
+       for(const m of months(p.reportMonth))if(!rawTotals.has(m))issues.push('PDF MONTHLY SUMMARY includes '+m+' without source verification');
      }}
    }
-   const heading='<div class="msg '+(issues.length?'err':'')+'"><b>'+(issues.length?'⚠ '+issues.length+' SOURCE/PDF MISMATCH OR MAPPING ERRORS — Official PDF blocked':'✓ '+rows.length+' source periods reconciled: MO, Parcel, IRGB and combined Total')+'</b></div>';
+   const heading='<div class="msg '+(issues.length?'err':'')+'"><b>'+(issues.length?'⚠ '+issues.length+' SOURCE/PDF MISMATCH OR MAPPING ERRORS — Article report export blocked':'✓ '+rows.length+' source periods reconciled: MO, Parcel, IRGB and combined Total')+'</b></div>';
    if(box)box.innerHTML=heading+table(['Month','Source','CSV/Sheet MO','CSV/Sheet Parcel','CSV/Sheet IRGB','CSV/Sheet TOTAL','PDF MO','PDF Parcel','PDF IRGB','PDF TOTAL'],rows)+
      (issues.length?'<details open style="margin:12px 0"><summary><b>Exact errors and reasons ('+issues.length+')</b></summary><div class="msg err" style="max-height:360px;overflow:auto">'+issues.map(escv).join('<hr>')+'</div></details>':'')+mappingHelp(missing);
    return issues;
@@ -6831,12 +6902,12 @@ const ESS=(()=>{
     Promise.resolve().then(()=>done());
    }else draw();
   };
-  const checked=id=>all.some(x=>x[0]===id)&&(selected[id]===true||(selected[id]===undefined&&!id.startsWith('posb_')&&!id.startsWith('growth_mom_')&&id!=='daily_div'));
+  const checked=id=>selected[id]===true||(selected[id]===undefined&&!/^(import_|posb_|growth_mom_)/.test(id)&&id!=='daily_div'&&!id.startsWith('so_all100'));
  const item=([id,title])=>`<tr><td style="width:58px;text-align:center"><input type="checkbox" ${checked(id)?'checked':''} onchange="ESS.tick('${id}',this.checked)"></td><td>${escv(title)}${id.startsWith('import_')?` <button class="b sm gray" onclick="ESS.remove(${Number(id.slice(7))})">Remove</button>`:''}</td></tr>`;
  const box=(title,items,desc)=>`<div class="card"><h3>${title}</h3><div class="row"><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',true)">Select All</button><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',false)">Clear All</button><button class="b sm" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','pdf')">PDF</button><button class="b sm alt" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','ppt')">PPT</button><button class="b sm" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','xls')">Excel</button></div><p class="hint">${desc}</p><div class="wrap"><table class="ess-picker"><thead><tr><th>PDF</th><th>Report Name</th></tr></thead><tbody>${items.map(item).join('')}</tbody></table></div></div>`;
- const draw=()=>{const root=document.getElementById('essentialBody');if(!root)return;const m=current();root.innerHTML=`<div class="card"><h3>Essential Reports — PDF, PPT &amp; Excel Builder</h3><div class="row"><label>Month <select onchange="ESS.setMonth(this.value)">${avail().map(x=>`<option value="${x}" ${x===m?'selected':''}>${escv(mFull(x))}</option>`).join('')}</select></label><label><input type="checkbox" ${options.sehore?'checked':''} onchange="ESS.extra('sehore',this.checked)"> Include Sehore</label><label><input type="checkbox" ${options.rms?'checked':''} onchange="ESS.extra('rms',this.checked)"> Include RMS / ID Division</label></div><div class="hint">Both divisions excluded by default (including in all totals/rankings). Essential reports remain listed permanently. Unticking only removes a page from the combined PDF.</div></div>`+
-  `<div class="card"><h3>Essential Data Audit — Source / PDF Cross-check</h3><div id="essAudit" class="hint">Run audit before official PDF export.</div><button class="b alt" onclick="ESS.audit()">Reconcile RAW CSV / Google Sheets against PDF totals + Fix Office Mapping</button></div>`+
-  `<div class="card"><h3>Central Article Count Audit</h3><button class="b sm alt" onclick="CENTRAL_ARTICLES.show('centralESSAudit',{months:months(),sehore:options.sehore,rms:options.rms})">Check all sources and fixed mapping</button><div id="centralESSAudit"></div></div>`+
+ const draw=()=>{const root=document.getElementById('essentialBody');if(!root)return;const chosen=reportMonths();root.innerHTML=`<div class="card"><h3>Essential Reports — PDF, PPT &amp; Excel Builder</h3><div class="row"><details class="ess-month-picker" style="position:relative"><summary style="cursor:pointer">Report months <strong id="essMonthLabel">${chosen.map(mFull).map(escv).join(', ')}</strong></summary><div style="position:absolute;left:0;z-index:5;min-width:190px;max-height:260px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line,#ddd);padding:8px 12px;border-radius:6px;box-shadow:0 3px 12px #0002">${[...new Set([...avail(),...chosen])].sort().map(x=>`<label style="display:block;padding:4px 0;white-space:nowrap"><input type="checkbox" value="${x}" ${chosen.includes(x)?'checked':''} onchange="ESS.toggleMonth(this)"> ${escv(mFull(x))}</label>`).join('')}</div></details><label><input type="checkbox" ${options.sehore?'checked':''} onchange="ESS.extra('sehore',this.checked)"> Include Sehore</label><label><input type="checkbox" ${options.rms?'checked':''} onchange="ESS.extra('rms',this.checked)"> Include RMS / ID Division</label></div><div class="hint">Both divisions excluded by default (including in all totals/rankings). Essential reports remain listed permanently. Unticking only removes a page from the combined PDF.</div></div>`+
+  `<div class="card"><h3>Essential Data Audit — Source / PDF Cross-check</h3><div id="essAudit" class="hint">Run the source and mapping audit before exporting article reports.</div><button class="b alt" onclick="ESS.audit()">Reconcile RAW CSV / Google Sheets against PDF totals + Fix Office Mapping</button></div>`+
+  `<div class="card"><h3>Central Article Count Audit</h3><button class="b sm alt" onclick="ESS.centralAudit()">Check all sources and fixed mapping</button><div id="centralESSAudit"></div></div>`+
    box('Essential Report — Main',main,'Targets, previous year comparison, day-wise and monthly summaries.')+
   box('Essential Report — Top / Bottom / Nil',special,'Top and Bottom 10 lists, subdivision performance, and zero-booking office counts.')+
   `<div class="card"><h3>POSB Report Period</h3><select id="essPosbPeriod" onchange="ESS.posbPeriod(this.value)"><option value="month" ${posbPeriod==='month'?'selected':''}>Selected Month</option><option value="cum" ${posbPeriod==='cum'?'selected':''}>April to Selected Month (Cumulative)</option><option value="q1" ${posbPeriod==='q1'?'selected':''}>Q1 (Apr–Jun)</option><option value="q2" ${posbPeriod==='q2'?'selected':''}>Q2 (Jul–Sep)</option><option value="h1" ${posbPeriod==='h1'?'selected':''}>Half Year (Apr–Sep)</option><option value="aprOct" ${posbPeriod==='aprOct'?'selected':''}>April to October</option></select></div>`+
@@ -6844,32 +6915,128 @@ const ESS=(()=>{
   box('Essential Report — Imported from Other Sections',imported.map((p,i)=>['import_'+i,p.title]),'Saved report pages sent from Sub Division Reports or the Report section. You can remove an imported entry without affecting permanent reports.')+
   `<div class="card"><div class="row"><button class="b gray sm" onclick="ESS.all(true)">Select All</button><button class="b gray sm" onclick="ESS.all(false)">Deselect All</button><button class="b alt" onclick="ESS.done()">Done — Generate Preview</button><button class="b" onclick="ESS.pdf()">Download Selected PDF</button><button class="b" onclick="ESS.ppt()">Download Selected PPT</button><button class="b" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.xlsx()">Download Selected Excel</button><span id="essStatus" class="hint"></span></div><div class="hint">Preview builds only when Done is clicked; this avoids recalculating all reports on every checkbox change.</div></div>`;
  };
- const show=()=>{showTab('essential');if(!ready){ready=true;FY_SHEETS.ensure().then(()=>{draw();audit()})}draw()};
- const done=async()=>{if(building)return;building=true;try{if(!FY_SHEETS.ready())await FY_SHEETS.ensure()}catch(e){console.warn(e)}const root=document.getElementById('essentialPreview'),label=document.getElementById('essStatus');label.textContent='Preparing preview…';root.innerHTML='';setTimeout(async()=>{
-  try{pages=[];let progress=0;for(const [id] of all){if(!checked(id))continue;try{pages.push(...create(id))}catch(err){console.error(id,err);pages.push(pg(id,names[id],wrapper(names[id],'<div class="msg err">Report unavailable: '+escv(err.message)+'</div>')))}if(++progress%3===0){label.textContent="Building reports: "+progress+" / "+all.length;await new Promise(ok=>setTimeout(ok,0))}}
-   for(let i=0;i<imported.length;i++)if(checked('import_'+i)){
-    const p=imported[i];pages.push(pg('import_'+i,p.title,p.html));}
-   label.textContent=pages.length+' report pages selected';audit();root.innerHTML=`<div class="msg">${pages.length} pages ready. Click Download Selected PDF, PPT or Excel.</div>`+pages.map((p,i)=>`<article class="sdh-sheet"><div class="sdh-page-title">${i+1}. ${escv(p.t)}</div><div class="row noprint"><button class="b sm" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.pageXlsx(${i})">Excel</button></div>${p.lists?`<div class="row noprint"><button class="b sm alt" onclick="ESS.list(${i},'zero')">Download Nil / Zero Booking Office Lists (CSV)</button>${p.eid!=='bo_nil_fy'?`<button class="b sm gray" onclick="ESS.list(${i},'above')">Download Above-Threshold Office Lists (CSV)</button>`:''}</div>`:''}<div class="sdh-page-content" data-ess="${i}"></div></article>`).join('');
-   if(viewer)viewer.disconnect();const render=el=>{if(el.dataset.loaded)return;el.dataset.loaded='1';try{el.innerHTML=pages[+el.dataset.ess].html()}catch(e){el.innerHTML='<div class="msg err">'+escv(e.message)+'</div>'}};
-   const els=root.querySelectorAll('[data-ess]');if('IntersectionObserver' in window){viewer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){render(e.target);viewer.unobserve(e.target)}}),{rootMargin:'500px'});els.forEach(el=>viewer.observe(el))}else els.forEach(render);
-  }catch(e){root.innerHTML='<div class="msg err">Essential report preview error: '+escv(e.message)+'</div>'}finally{building=false;if(pendingRefresh){pendingRefresh=false;dataChanged()}}
-  },30)};
- const pdf=async()=>{const issues=[...new Set(audit())];if(issues.length){alert('PDF DOWNLOAD BLOCKED: '+issues.length+' data/mapping errors. Fix Audit findings before generating an official PDF.\n\n'+issues.slice(0,8).join('\n'));return;}if(building)return alert('Report generation is in progress');if(!pages.length)return alert('Click Done — Generate Preview first.');await rpPPT(pages,'Indore_Essential_Reports_'+current(),rpCov('Indore Region Essential Reports'),'pdf')};
- const ppt=async()=>{const issues=[...new Set(audit())];if(issues.length){alert('PPT DOWNLOAD BLOCKED: '+issues.length+' data/mapping errors. Fix Audit findings before generating an official PPT.\n\n'+issues.slice(0,8).join('\n'));return;}if(building)return alert('Report generation is in progress');if(!pages.length)return alert('Click Done — Generate Preview first.');await rpOut(true,pages,'Indore_Essential_Reports_'+current(),'Indore Region Essential Reports')};
- const list=(i,type)=>{const p=pages[i],m=current();if(!p||!p.groups)return;const data=[['Division','Sub Division','Office ID','Office Name','Class','MO','Parcel','IRGB','All Articles']];for(const g of p.groups)for(const o of (type==='above'?g.above:g.zero)){data.push([g.d,g.sd,o.id,o.name,o.cl,metric(o,'mo',p.listingFY?null:m),metric(o,'par',p.listingFY?null:m),metric(o,'irgb',p.listingFY?null:m),metric(o,'total',p.listingFY?null:m)])}csv(data,'Indore_'+p.eid+'_'+type+'_offices.csv')};
+ const show=()=>{
+  showTab('essential');
+  if(!ready){
+   ready=true;
+   FY_SHEETS.ensure().then(()=>{if(!building){draw();audit()}});
+   if(typeof SBX!=='undefined')SBX._S.ready?.then(()=>{if(!building)draw()});
+  }
+  draw();
+ };
+ const invalidate=()=>{
+  revision++;pages=[];
+  const label=document.getElementById('essStatus'),root=document.getElementById('essentialPreview');
+  if(viewer)viewer.disconnect();
+  if(root)root.replaceChildren();
+  if(label)label.textContent='Selection changed — click Done to update preview';
+ };
+ const done=async()=>{
+  if(building)return;
+  building=true;
+  const generation=revision;
+  const ids=[...all.map(([id])=>id),...imported.map((_,i)=>'import_'+i)].filter(checked);
+  const root=document.getElementById('essentialPreview'),label=document.getElementById('essStatus');
+  label.textContent='Preparing preview…';
+  if(viewer)viewer.disconnect();
+  root.replaceChildren();
+  pages=[];
+  try{
+   if(ids.some(id=>!id.startsWith('posb_')||id.startsWith('posb_art_'))&&!FY_SHEETS.ready())await FY_SHEETS.ensure();
+   if(ids.some(id=>id.startsWith('posb_')))await SBX._S.ready;
+   const jobs=[...selectedReports(ids)],result=[];
+   for(let i=0;i<jobs.length;i++){
+    if(generation!==revision)return;
+    const job=jobs[i];
+    try{result.push(...createPages(job))}
+    catch(err){
+     console.error(job.id,job.m,err);
+     const title=names[job.id]||job.id;
+     result.push(pg(job.id,title,wrapper(title,'<div class="msg err">Report unavailable: '+escv(err.message)+'</div>',mFull(job.m)),{reportMonth:job.m,failed:true}));
+    }
+    if(i%3===0){
+     label.textContent='Building reports: '+(i+1)+' / '+jobs.length;
+     await new Promise(ok=>setTimeout(ok,0));
+    }
+   }
+   if(generation!==revision)return;
+   pages=result;
+   label.textContent=pages.length+' report pages selected';
+   if(pages.some(usesArticles))audit();
+   root.innerHTML=`<div class="msg">${pages.length} pages ready. Click Download Selected PDF, PPT or Excel.</div>`+
+    pages.map((p,i)=>`<article class="sdh-sheet"><div class="sdh-page-title">${i+1}. ${escv(pageTitle(p))}</div><div class="row noprint"><button class="b sm" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.pageXlsx(${i})">Excel</button></div>${p.lists?`<div class="row noprint"><button class="b sm alt" onclick="ESS.list(${i},'zero')">Download Nil Booking Office Lists (CSV)</button>${p.eid!=='bo_nil_fy'?`<button class="b sm gray" onclick="ESS.list(${i},'above')">Download Above-Threshold Office Lists (CSV)</button>`:''}</div>`:''}<div class="sdh-page-content" data-ess="${i}"></div></article>`).join('');
+   const render=el=>{
+    if(el.dataset.loaded)return;
+    el.dataset.loaded='1';
+    try{el.innerHTML=pages[+el.dataset.ess].html()}
+    catch(e){el.innerHTML='<div class="msg err">'+escv(e.message)+'</div>'}
+   };
+   const els=root.querySelectorAll('[data-ess]');
+   if('IntersectionObserver' in window){
+    viewer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){render(e.target);viewer.unobserve(e.target)}}),{rootMargin:'500px'});
+    els.forEach(el=>viewer.observe(el));
+   }else els.forEach(render);
+  }catch(e){
+   if(generation===revision){
+    label.textContent='Preview failed';
+    root.innerHTML='<div class="msg err">Essential report preview error: '+escv(e.message)+'</div>';
+   }
+  }finally{
+   building=false;
+   if(pendingRefresh){pendingRefresh=false;dataChanged()}
+  }
+ };
+ const usesArticles=p=>!p.eid.startsWith('posb_')||p.eid.startsWith('posb_art_');
+ const download=async format=>{
+  if(building)return alert('Report generation is in progress');
+  if(!pages.length)return alert('Click Done — Generate Preview first.');
+  if(pages.some(p=>p.failed))return alert('A selected report failed. Check the preview before exporting.');
+  const name='Indore_Essential_Reports_'+monthTag();
+  if(format==='xlsx')return pagesXLSX(pages,name);
+  if(pages.some(usesArticles)){
+   const issues=[...new Set(audit())];
+   if(issues.length)return alert(format.toUpperCase()+' DOWNLOAD BLOCKED: '+issues.length+' data/mapping errors. Fix Audit findings before exporting.\n\n'+issues.slice(0,8).join('\n'));
+  }
+  if(format==='pdf')return rpPDF(pages,name,true);
+  return rpPPT(pages,name,rpCov('Indore Region Essential Reports',reportMonths().map(mFull).join(' · ')));
+ };
+ const list=(i,type)=>{const p=pages[i];if(!p||!p.groups)return;const m=p.reportMonth;const data=[['Division','Sub Division','Office ID','Office Name','Class','MO','Parcel','IRGB','All Articles']];for(const g of p.groups)for(const o of (type==='above'?g.above:g.zero)){data.push([g.d,g.sd,o.id,o.name,o.cl,metric(o,'mo',p.listingFY?null:m),metric(o,'par',p.listingFY?null:m),metric(o,'irgb',p.listingFY?null:m),metric(o,'total',p.listingFY?null:m)])}csv(data,'Indore_'+p.eid+'_'+type+'_offices_'+m+'.csv')};
  const fromSD=()=>{const a=window.__sdhPages||[];if(!a.length)return alert('First click Done — Generate Preview in Sub Division Reports.');let count=0;for(const p of a){let html;try{html=p.html()}catch(e){continue}const title=p.t||'Imported Report';if(!imported.some(x=>x.title===title&&x.html===html)){imported.push({title,html});count++}}save();toast(count+' report(s) sent to Essential Reports');};
  const fromReport=()=>{const report=document.querySelector('#reportBox');if(!report||!report.querySelector('table'))return alert('Generate a report first.');const title='Main Report · '+mFull(document.getElementById('monthSel')?.value||current());imported.push({title,html:wrapper(title,report.innerHTML)});save();toast('Report sent to Essential Reports')};
- const sections={Essential_Report___Main:main,Essential_Report___Top___Bottom___Nil:special,Essential_Report___POSB:posbItems,Essential_Report___Imported_from_Other_Sections:imported.map((p,i)=>['import_'+i,p.title])};
  const sectionIds=key=>({Essential_Report___Main:main,Essential_Report___Top___Bottom___Nil:special,Essential_Report___POSB:posbItems,Essential_Report___Imported_from_Other_Sections:imported.map((p,i)=>['import_'+i,p.title])}[key]||[]).map(x=>x[0]);
- const sectionTick=(key,value)=>{sectionIds(key).forEach(id=>selected[id]=value);save();draw()};
- const sectionDownload=async(key,format)=>{const ids=sectionIds(key).filter(id=>checked(id));if(!ids.length)return alert('Please select at least one report in this section');const list=[];
-  for(const id of ids){if(id.startsWith('import_')){const p=imported[Number(id.slice(7))];if(p)list.push(pg(id,p.title,p.html));continue}try{list.push(...create(id))}catch(e){console.error(e);alert('Report failed: '+id+' — '+e.message);return}}
-  const name=key+'_'+current();if(format==='xls')return pagesXLSX(list,name);return format==='ppt'?rpPPT(list,name,rpCov(key)):rpPDF(list,name)};
- const xlsx=()=>{if(building)return alert('Report generation is in progress');if(!pages.length)return alert('Click Done — Generate Preview first.');pagesXLSX(pages,'Indore_Essential_Reports_'+current())};
- const pageXlsx=i=>{const p=pages[i];if(!p)return;pagesXLSX([p],'Indore_'+(p.eid||'report')+'_'+current())};
- return {open:show,done,pdf,ppt,xlsx,pageXlsx,audit,list,fromSD,fromReport,sectionTick,sectionDownload,dataChanged,posbPeriod(v){posbPeriod=v;},
+ const sectionTick=(key,value)=>{sectionIds(key).forEach(id=>selected[id]=value);save();invalidate();draw()};
+ const sectionDownload=async(key,format)=>{
+  if(building)return alert('Report generation is in progress');
+  const ids=sectionIds(key).filter(checked);
+  if(!ids.length)return alert('Please select at least one report in this section');
+  if(ids.some(id=>id.startsWith('posb_')))await SBX._S.ready;
+  const list=[];
+  for(const job of selectedReports(ids)){
+   try{list.push(...createPages(job))}
+   catch(e){console.error(e);return alert('Report failed: '+job.id+' ('+job.m+') — '+e.message)}
+  }
+  if(!list.length)return alert('No report pages are available for the selection.');
+  const name=key+'_'+monthTag();
+  if(format==='xls')return pagesXLSX(list,name);
+  if(format==='pdf')return rpPDF(list,name,true);
+  return rpPPT(list,name,rpCov(key,reportMonths().map(mFull).join(' · ')));
+ };
+ const pageXlsx=i=>{
+  const p=pages[i];if(!p)return;
+  pagesXLSX([p],'Indore_'+(p.eid||'report')+'_'+(p.reportMonth||monthTag()));
+ };
+ const toggleMonth=input=>{
+  const chosen=new Set(reportMonths());
+  if(input.checked)chosen.add(input.value);
+  else if(chosen.size===1){input.checked=true;return}
+  else chosen.delete(input.value);
+  selectedMonths=[...chosen].sort();
+  document.getElementById('essMonthLabel').textContent=selectedMonths.map(mFull).join(', ');
+  invalidate();
+ };
+ return {open:show,done,centralAudit:()=>CENTRAL_ARTICLES.show('centralESSAudit',{months:auditMonths(),sehore:options.sehore,rms:options.rms}),pdf:()=>download('pdf'),ppt:()=>download('ppt'),xlsx:()=>download('xlsx'),pageXlsx,audit,list,fromSD,fromReport,sectionTick,sectionDownload,dataChanged,toggleMonth,posbPeriod(v){posbPeriod=v;invalidate()},
   chooseMapping(id){const d=document.getElementById('ess-fix-d-'+id),s=document.getElementById('ess-fix-s-'+id);if(!d||!s)return;const choices=[...(fixedRoster().get(d.value)?.values()||[])].sort();s.innerHTML='<option value="">Select existing Sub Division</option>'+choices.map(v=>'<option value="'+escv(v)+'">'+escv(v)+'</option>').join('')},
-  saveMapping(id){const d=document.getElementById('ess-fix-d-'+id),s=document.getElementById('ess-fix-s-'+id);if(!d?.value||!s?.value)return alert('Please choose a division and existing sub division');const sd=SD_NAME_RESOLVE.norm(s.value);if(!fixedRoster().get(d.value)?.has(sd))return alert('Invalid Sub Division: select an existing official Sub Division only');SD_AUDIT.fixes[(NM?'n:':'o:')+id]={dv:d.value,sd:s.value,cl:(allOff()[id]?.cl||'OTHER')};SD_AUDIT.save();aggKey='';aggValue=null;SD_AUDIT.changed();audit()},all(v){all.forEach(([id])=>selected[id]=v);imported.forEach((_,i)=>selected['import_'+i]=v);save();draw()},tick(id,v){selected[id]=v;save();const status=document.getElementById('essStatus');if(status)status.textContent='Selection changed — click Done to update preview'},setMonth(m){month=m;draw()},extra(k,v){options[k]=v;save();draw()},remove(i){imported.splice(i,1);save();draw()}};
+  saveMapping(id){const d=document.getElementById('ess-fix-d-'+id),s=document.getElementById('ess-fix-s-'+id);if(!d?.value||!s?.value)return alert('Please choose a division and existing sub division');const sd=SD_NAME_RESOLVE.norm(s.value);if(!fixedRoster().get(d.value)?.has(sd))return alert('Invalid Sub Division: select an existing official Sub Division only');SD_AUDIT.fixes[(NM?'n:':'o:')+id]={dv:d.value,sd:s.value,cl:(allOff()[id]?.cl||'OTHER')};SD_AUDIT.save();aggKey='';aggValue=null;SD_AUDIT.changed();audit()},all(v){all.forEach(([id])=>selected[id]=v);imported.forEach((_,i)=>selected['import_'+i]=v);save();invalidate();draw()},tick(id,v){selected[id]=v;save();invalidate()},extra(k,v){options[k]=v;save();invalidate();draw()},remove(i){imported.splice(i,1);for(let j=i;j<imported.length;j++)selected['import_'+j]=selected['import_'+(j+1)];delete selected['import_'+imported.length];save();invalidate();draw()}};
 })();
 window.addEventListener('indore-source-updated',()=>{try{ESS.dataChanged()}catch(e){console.warn('Essential refresh failed',e)}});
 
