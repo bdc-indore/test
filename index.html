@@ -2663,6 +2663,11 @@ NB.S=(()=>{let s={};try{s=JSON.parse(DBLS.getItem(NB.K)||'{}')}catch(e){}
  s.offD=s.offD||{};s.offM=s.offM||{};s.alias=s.alias||{};s.pm=s.pm||{};s.th=Object.assign({bo_all:10,bo_par:5,so_par:50,so_all:100},s.th||{});s.month=s.month||'';return s})();
 NB.db=()=>new Promise((res,rej)=>{if(!window.indexedDB)return rej();const r=indexedDB.open('nilBookDB',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej()});
 NB.load=async()=>{try{const db=await NB.db(),g=k=>new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()});const d=await g('offD'),m=await g('offM');if(d)NB.S.offD=d;if(m)NB.S.offM=m}catch(e){}nbFillMs()};
+NB.asOn=m=>{try{const u=NB.S.upAt;if(!u||!u.t)return '';if(m&&(u.last?u.last.slice(0,7):u.mon)!==m)return '';
+ const tm=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(u.t)).toUpperCase();
+ const dp=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(u.t)).replace(/\//g,'-');
+ const dd=u.last?u.last.slice(8,10)+'-'+u.last.slice(5,7)+'-'+u.last.slice(0,4):dp;
+ return 'As on '+dd+', '+tm}catch(e){return ''}};
 NB.saveLite=()=>{const o=Object.assign({},NB.S);delete o.offD;delete o.offM;try{DBLS.setItem(NB.K,JSON.stringify(o))}catch(e){}};
 NB._idbT=null;
 NB.flushIDB=()=>{NB._idbT=null;NB.db().then(db=>{const t=db.transaction('kv','readwrite').objectStore('kv');t.put(NB.S.offD,'offD');t.put(NB.S.offM,'offM')}).catch(()=>{})};
@@ -2790,7 +2795,7 @@ function nbBuild(key,ym){const R=NB.REP[key],th=+NB.S.th[key],V=NB.vals(ym),L=[]
   const cnt=R.all?v[0]+v[2]+v[4]+v[6]:v[4];L.push({dv,sd,cnt})}
  const G={};L.forEach(o=>{const s=((G[o.dv]=G[o.dv]||{})[o.sd]=G[o.dv][o.sd]||{t:0,n:0,l:0,g:0});s.t++;if(o.cnt<=0)s.n++;else if(o.cnt<=th)s.l++;else s.g++});return{G,th}}
 function nbHTML(key,ym){const {G,th}=nbBuild(key,ym),R=NB.REP[key];const pc=(a,b)=>b?Math.round(a*100/b)+'%':'0%';
- let h=`<div id="nbRep" style="background:#fff;padding:10px"><div style="text-align:center;font:700 18px Arial;margin:6px">Indore Region - ${R.t} (${mFull(ym)})</div><table style="border-collapse:collapse;font:13px Arial;width:100%"><tr style="background:#b8cce4;font-weight:700;text-align:center">${['S.No.','Name of Division','Name of Sub Dn','Total Offices in Sub Dn','NIL (0) Offices','Low Booking (1-'+th+')*','Good Booking (>'+th+')','% NIL Offices in Sub Dn','% Offices with >'+th+' Booking'].map(x=>`<td style="border:1px solid #888;padding:6px">${x}</td>`).join('')}</tr>`;
+ let h=`<div id="nbRep" style="background:#fff;padding:10px"><div style="text-align:center;font:700 18px Arial;margin:6px">Indore Region - ${R.t} (${mFull(ym)})</div>${NB.asOn(ym)?`<div style="text-align:center;font:600 13px Arial;color:#7a1f1f;margin:0 0 6px">${NB.asOn(ym)}</div>`:''}<table style="border-collapse:collapse;font:13px Arial;width:100%"><tr style="background:#b8cce4;font-weight:700;text-align:center">${['S.No.','Name of Division','Name of Sub Dn','Total Offices in Sub Dn','NIL (0) Offices','Low Booking (1-'+th+')*','Good Booking (>'+th+')','% NIL Offices in Sub Dn','% Offices with >'+th+' Booking'].map(x=>`<td style="border:1px solid #888;padding:6px">${x}</td>`).join('')}</tr>`;
  let n=0;const GT={t:0,n:0,l:0,g:0};
  const row=(c,bg)=>`<td style="border:1px solid #888;padding:4px;text-align:center;background:${bg||'#fff'}">${c}</td>`;
  NB.DIVO.forEach(dv=>{const sds=G[dv];if(!sds)return;const T={t:0,n:0,l:0,g:0};
@@ -3247,14 +3252,15 @@ async function nbIsMonthly(file){try{const wb=XLSX.read(await file.arrayBuffer()
 /* post-office-wise upload also feeds the office-level store used for Nil Booking reports and the all-post-office CSV */
 async function nbIngest(file){const box=document.getElementById('csvMsgOff');let note='',cls='msg';
  try{const rows=await bookingRows(file);if(!rows.length)return;bookingProgress(82,'Saving office-wise data');
-  const R=r0=>{const r={};for(const k in r0)r[k.replace(/^\ufeff/,'').trim().toLowerCase()]=r0[k];return r};let n=0,skip=0;const bad=new Set();
+  const R=r0=>{const r={};for(const k in r0)r[k.replace(/^\ufeff/,'').trim().toLowerCase()]=r0[k];return r};let n=0,skip=0,lastDt='';const bad=new Set();
   if('category' in R(rows[0])){const mon=(window.MF_MON||prompt('This file has monthly office totals. Which month is it? (YYYY-MM)',NB.S.month||'2026-10')||'').trim();if(!/^\d{4}-\d{2}$/.test(mon))throw new Error('Month not given');const m={};
    let _nbc=0;for(const r0 of rows){if((++_nbc%4000)===0){bookingProgress(82+15*_nbc/rows.length,'Office-wise: '+_nbc.toLocaleString('en-IN')+' rows');await bookingYield()}const r=R(r0),id=offId(r['office-id']),c=String(r.category).trim().toUpperCase(),i=NB.CATS.findIndex(x=>x.toUpperCase()===c);if(id)nbNote(id,r);if(!id||i<0){skip++;continue}const t=m[id]=m[id]||[0,0,0,0,0,0,0,0];t[i*2]+=toNum(r.booking_count);t[i*2+1]+=toNum(r.revenue);n++}
    NB.S.offM[mon]=m;for(const d of Object.keys(NB.S.offD))if(d.slice(0,7)===mon)delete NB.S.offD[d];NB.S.month=mon;
   }else{const nd={};
    let _nbc=0;for(const r0 of rows){if((++_nbc%4000)===0){bookingProgress(82+15*_nbc/rows.length,'Office-wise: '+_nbc.toLocaleString('en-IN')+' rows');await bookingYield()}const r=R(r0),dt=xlDate(r['booking-date']),id=offId(r['office-id']),pn=norm(r['product-name']);if(!dt||!id||!pn){skip++;continue}
     nbNote(id,r);const c=NB.catOf(pn);if(!c){bad.add(pn);skip++;continue}const t=((nd[dt]=nd[dt]||{})[id]=nd[dt][id]||[0,0,0,0,0,0,0,0]),i=NB.ci(c);t[i]+=toNum(r['article-count']);t[i+1]+=toNum(r['postage']);n++}
-   if(!n)return;for(const d in nd)NB.S.offD[d]=nd[d];NB.S.month=Object.keys(nd).sort().pop().slice(0,7)}
+   if(!n)return;for(const d in nd)NB.S.offD[d]=nd[d];lastDt=Object.keys(nd).sort().pop();NB.S.month=lastDt.slice(0,7)}
+  NB.S.upAt={t:Date.now(),last:lastDt,mon:NB.S.month};
   NB.save();nbFillMs();
   const u=NB.unk(NB.S.month);note=`Office-wise data saved for Nil Booking reports and the All Post Office CSV (${n} rows, month ${NB.S.month}).`;
   if(bad.size){cls='msg warn';note+=`\nProducts with no category (not counted): ${[...bad].join(', ')} - set them in Settings.`}
@@ -3405,7 +3411,7 @@ function rpRender(){if(!rpInit())return;try{if(!document.getElementById('monthSe
  const ms=document.getElementById('rpMonth');ms.innerHTML=NB.months().map(m=>`<option value="${m}" ${m===NB.S.month?'selected':''}>${mFull(m)}</option>`).join('')||'<option value="">no data</option>';nbFillMs();try{renderTgt()}catch(e){}
  document.getElementById('rpInfo').innerHTML=`<div class="msg">Last month with data: ${RP.VS.map(v=>rpVn(v)+' '+(RP.last[v]?rpMn(RP.last[v]):'-')).join(' | ')}\nCombined TOTAL is shown up to <b>${rpMn(RP.common)}</b>. Article count shown up to ${rpMn(RP.CML[RP.CML.length-1]||'2026-04')}.\nWhich pages go into the mega PPT / PDF, the cover title and the good-booking limits: Settings tab.</div>${lyWarnHTML()}`;rpShow()}
 function rpShow(){const P=RP.pages(),p=P[+document.getElementById('rpSel').value||0],v=document.getElementById('rpView');v.innerHTML='';if(!p)return;if(p.canvas){const c=p.canvas();c.style.maxWidth='100%';v.appendChild(c)}else v.innerHTML=p.html()}
-async function rpCv(p,host,scale=1.4){if(p.canvas)return p.canvas();let hh;RGX.set(p.rx||false);try{hh=p.html();if(p.rx)hh=RGX.str(hh)}finally{RGX.set(false)}return H2C.shot(hh,scale,Boolean(p.reportMonth))}
+async function rpCv(p,host,scale=1.4){if(p.canvas)return p.canvas();let hh;RGX.set(p.rx||false);try{hh=p.html();if(p.rx)hh=RGX.str(hh)}finally{RGX.set(false)}return H2C.shot(hh,scale,false)}
 async function rpJPG(p,fn){p=p||RP.pages()[+document.getElementById('rpSel').value||0];if(!p)return;if(!p.canvas&&!(await needLib2('html2canvas')))return;const h=document.createElement('div');h.style.cssText='position:fixed;left:-5000px;top:0';document.body.appendChild(h);const c=await rpCv(p,h);h.remove();c.toBlob(b=>saveBlob(b,(fn||p.t).replace(/[^\w]+/g,'_')+'.jpg'),'image/jpeg',.95)}
 function rpXLSX(){const t=document.querySelector('#rpView table');if(!t)return alert('This page has no table');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(t),'Report');XLSX.writeFile(wb,'Report.xlsx')}
 function rpSaveCover(){const c=rpCfg();c.title=document.getElementById('rpT').value;c.sub=document.getElementById('rpS').value;c.badge=document.getElementById('rpB').value;NB.save();toast('Saved')}
@@ -3860,7 +3866,7 @@ async function rpPPT(sel,fn,cov,mode){if(!sel?.every(pg=>pg.eid)&&!rpInit())retu
    const w0=pg.v==='ALL'?1.6:2,w=(TW-w0)/(nc-1),y=grid(s,rows,[w0,...Array(nc-1).fill(w)],.7,.46,1.5);
    note(s,y+.12,X.note)}
   else if(pg.build||pg.sb){SBX.ppt(pg,{p,sl,hd,bd,tt,cell,grid,note,TW,TX})}
-  else if(pg.g==='bo'){const {G,th:T}=nbBuild(pg.k,pg.ym),ttl='Indore Region - '+NB.REP[pg.k].t+' ('+mFull(pg.ym)+')',sub='Good booking > '+T+' articles | NIL = no booking | Low = 1 to '+T,pct=(a,b)=>b?Math.round(a*100/b):0;
+  else if(pg.g==='bo'){const {G,th:T}=nbBuild(pg.k,pg.ym),ttl='Indore Region - '+NB.REP[pg.k].t+' ('+mFull(pg.ym)+')',sub='Good booking > '+T+' articles | NIL = no booking | Low = 1 to '+T+(NB.asOn(pg.ym)?' | '+NB.asOn(pg.ym):''),pct=(a,b)=>b?Math.round(a*100/b):0;
    const GT={t:0,n:0,l:0,g:0},groups=[];
    NB.DIVO.forEach(dv=>{const sd=G[dv];if(!sd)return;const Tt={t:0,n:0,l:0,g:0},rr=Object.keys(sd).sort().map(k=>{const x=sd[k];for(const q in Tt){Tt[q]+=x[q];GT[q]+=x[q]}return{sd:k,x}});groups.push({dv,rr,Tt})});
    /* ---- pagination: a division is never cut if it fits on one slide; it moves to the next slide together with its heading. Only a division longer than a whole slide is split (heading repeated). ---- */
@@ -6553,7 +6559,15 @@ const ESS=(()=>{
   ['posb_art_bottom4_bo','POSB+ARTICLE BOTTOM 4 — BO per Division (A/c Open / Close / Net + MO / Parcel / IRGB)'],
   ['posb_art_bottom4_so','POSB+ARTICLE BOTTOM 4 — SO per Division (A/c Open / Close / Net + MO / Parcel / IRGB)'],
  ['posb_matrix_region','POSB — Indore Region Month-wise Target / Net Addition / % / Shortfall']];
- const all=main.concat(special,posbItems), names=Object.fromEntries(all);
+ const officeLists=[
+  ['ol_bo_nil','Office List PDF — BO with Nil Booking (0 articles)'],
+  ['ol_bo_lt10','Office List PDF — BO with Less Than 10 Articles (1 to 9)'],
+  ['ol_so_gt200','Office List PDF — SO with More Than 200 Articles (MO + Parcel + IRGB)'],
+  ['ol_so_lt200','Office List PDF — SO with Less Than 200 Articles (MO + Parcel + IRGB)'],
+  ['ol_so_gt50p','Office List PDF — SO with More Than 50 Parcels'],
+  ['ol_so_lt50p','Office List PDF — SO with Less Than 50 Parcels']
+ ];
+ const all=main.concat(special,officeLists,posbItems), names=Object.fromEntries(all);
  let posbPeriod='month';let selected={}, imported=[], options={sehore:false,rms:false},selectedMonths=[],pages=[],ready=false,viewer=null,building=false;let pendingRefresh=false,revision=0;
  const storage='indore_essential_reports_v2';
  try{const s=JSON.parse(localStorage.getItem(storage)||'{}');selected=s.selected||{};imported=s.imported||[];options={...options,...(s.options||{})}}catch(e){}
@@ -6723,9 +6737,10 @@ const ESS=(()=>{
    hdr=['Division','Sub Division',bo?'Total Branch Offices':'Total Sub Offices',parcel?'Nil Parcel Booking Offices':'Nil Booking Offices',
     ...(isNilFY?[]:['Offices with More Than '+cut+' '+booking+' Bookings','% of Offices with More Than '+cut+' '+booking+' Bookings'])];
   const rows=[];let groupDiv='',dt={off:0,zero:0,above:0},rt={off:0,zero:0,above:0};const addTotal=(name,t)=>rows.push({_total:true,cells:[name,'TOTAL',t.off,t.zero,...(!isNilFY?[t.above,t.off?(100*t.above/t.off).toFixed(2)+'%':'—']:[])]});for(const g of list){if(groupDiv&&g.d!==groupDiv){addTotal(groupDiv+' TOTAL',dt);dt={off:0,zero:0,above:0}}groupDiv=g.d;rows.push({cells:[g.d,g.sd,g.off.length,g.zero.length,...(!isNilFY?[g.above.length,g.off.length?(100*g.above.length/g.off.length).toFixed(2)+'%':'0.00%']:[])]});for(const t of [dt,rt]){t.off+=g.off.length;t.zero+=g.zero.length;t.above+=g.above.length}}if(groupDiv)addTotal(groupDiv+' TOTAL',dt);addTotal('INDORE REGION GRAND TOTAL',rt);
-  const html=wrapper(names[id],table(hdr,rows)+`<p class="sdh-note">${parcel?'Parcel only':'All Articles = MO + Parcel + IRGB'}. ${isNilFY?'':'Threshold strictly greater than '+cut+'. '}Office lists: use the download controls beside the report preview.</p>`,isFY?'FY cumulative through '+mFull(m):mFull(m));
+  const html=wrapper(names[id],table(hdr,rows)+`<p class="sdh-note">${parcel?'Parcel only':'All Articles = MO + Parcel + IRGB'}. ${isNilFY?'':'Threshold strictly greater than '+cut+'. '}Office lists: use the download controls beside the report preview.</p>`,isFY?'FY cumulative through '+mFull(m):mFull(m)+(NB.asOn(m)?' · '+NB.asOn(m):''));
   return pg(id,names[id],html,{lists:list.map(g=>({label:g.d+' / '+g.sd,rows:[['Office ID','Office Name','Class','Division','Sub Division','MO','Parcel','IRGB','All Articles'],...g.zero.map(o=>[o.id,o.name,o.cl,o.div,o.sd,metric(o,'mo',isFY?null:m),metric(o,'par',isFY?null:m),metric(o,'irgb',isFY?null:m),metric(o,'total',isFY?null:m)])]})),groups:list,listingFY:isFY});
  };
+
  const officeListsPDF=async button=>{
   if(building||button.disabled)return;
   button.disabled=true;
@@ -6738,86 +6753,160 @@ const ESS=(()=>{
    const offices=CENTRAL_ARTICLES.offices({months:[m],sehore:options.sehore,rms:options.rms})
     .filter(o=>!excludedBooking(o));
    if(!offices.length)return alert('No offices are available in the active mapping and division selection.');
-   const sections=[
-    {title:'BO Nil Booking',rule:'0 total articles',office:'BO',field:'total',header:'Total',matches:n=>n===0},
-    {title:'SO with More Than 200 Articles',rule:'All articles = MO + Parcel + IRGB',office:'SO',field:'total',header:'Articles',matches:n=>n>200},
-    {title:'SO with More Than 50 Parcels',rule:'Parcel bookings',office:'SO',field:'par',header:'Parcels',matches:n=>n>50}
-   ];
+   const defs=[
+    {id:'ol_bo_nil',short:'BO Nil',title:'BO — Nil Booking',rule:'Branch Offices with 0 articles (MO + Parcel + IRGB)',office:'BO',field:'total',header:'Articles',matches:n=>n===0},
+    {id:'ol_bo_lt10',short:'BO < 10',title:'BO — Less Than 10 Articles',rule:'Branch Offices with 1 to 9 articles (MO + Parcel + IRGB); Nil offices are in the Nil list',office:'BO',field:'total',header:'Articles',matches:n=>n>0&&n<10},
+    {id:'ol_so_gt200',short:'SO > 200',title:'SO — More Than 200 Articles',rule:'Sub Offices with more than 200 articles (MO + Parcel + IRGB)',office:'SO',field:'total',header:'Articles',matches:n=>n>200},
+    {id:'ol_so_lt200',short:'SO < 200',title:'SO — Less Than 200 Articles',rule:'Sub Offices with less than 200 articles (MO + Parcel + IRGB), including Nil',office:'SO',field:'total',header:'Articles',matches:n=>n<200},
+    {id:'ol_so_gt50p',short:'SO > 50 Parcel',title:'SO — More Than 50 Parcels',rule:'Sub Offices with more than 50 parcel bookings',office:'SO',field:'par',header:'Parcels',matches:n=>n>50},
+    {id:'ol_so_lt50p',short:'SO < 50 Parcel',title:'SO — Less Than 50 Parcels',rule:'Sub Offices with less than 50 parcel bookings, including Nil',office:'SO',field:'par',header:'Parcels',matches:n=>n<50}
+   ].filter(d=>checked(d.id));
+   if(!defs.length)return alert('Please tick at least one Office List row first.');
    const classOf=o=>String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,'');
    const typeCodes={BO:['BO','BRANCHOFFICE'],SO:['SO','SUBOFFICE']};
    const sorted=offices.sort((a,b)=>a.div.localeCompare(b.div)||a.sd.localeCompare(b.sd)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
-   if(!(await needLib2('jspdf')))return;
-   const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
-   doc.setProperties({title:'Indore Region Office Booking Lists - '+mFull(m)});
-   const margin=8,gap=4,pageWidth=doc.internal.pageSize.getWidth(),pageHeight=doc.internal.pageSize.getHeight();
-   const width=(pageWidth-2*margin-gap)/2,top=27,bottom=pageHeight-13,rowHeight=4.05,groupHeight=8.4;
-   const blue='#16344f',ink='#182d3e';
-   let page=0;
-   const fitText=(value,x,y,maxWidth,size=7.6,align='left')=>{
-    const label=String(value??'');
-    doc.setFontSize(size);
-    const measured=doc.getTextWidth(label);
-    if(measured>maxWidth)doc.setFontSize(size*maxWidth/measured);
-    doc.text(label,x,y,{align});
-   };
-   for(const section of sections){
+   const allDivs=[...new Set(sorted.map(o=>o.div))];
+   /* build the data of every list */
+   for(const d of defs){
     const groups=new Map();
     for(const o of sorted){
-     const count=metric(o,section.field,m);
-     if(!typeCodes[section.office].includes(classOf(o))||!section.matches(count))continue;
+     const count=metric(o,d.field,m);
+     if(!typeCodes[d.office].includes(classOf(o))||!d.matches(count))continue;
      if(!groups.has(o.div))groups.set(o.div,[]);
      groups.get(o.div).push([o.id,o.name,o.sd,fmt(count)]);
     }
-    const total=[...groups.values()].reduce((n,rows)=>n+rows.length,0);
-    let column=0,y=top,rowsInColumn=0;
-    const startPage=()=>{
-     if(page++)doc.addPage();
-     column=0;y=top;rowsInColumn=0;
-     doc.setFillColor(blue);doc.rect(margin,7,pageWidth-2*margin,12,'F');
-     doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(13);
-     doc.text(section.title,margin+3,12.2);
-     doc.setFont('helvetica','normal');doc.setFontSize(8);
-     doc.text('India Post | Indore Region | '+mFull(m),margin+3,16.3);
-     doc.setTextColor(ink);
-     doc.text(section.rule+' | '+fmt(total)+' offices',margin,23);
-    };
-    const advance=()=>{
-     if(column===1)startPage();
-     else{column=1;y=top;rowsInColumn=0}
-    };
-    const printRow=(cells,x,y0,isHeader)=>{
-     doc.setFont('helvetica',isHeader?'bold':'normal');
-     fitText(cells[0],x+1.4,y0,17.5);
-     fitText(cells[1],x+20,y0,37);
-     fitText(cells[2],x+58,y0,width-73);
-     fitText(cells[3],x+width-1.4,y0,13,7.6,'right');
-    };
-    startPage();
-    if(!total)doc.text('No offices matched this list.',margin,top+4);
-    for(const [division,rows] of groups){
-     let index=0;
-     while(index<rows.length){
-      if(rowsInColumn===50||y+groupHeight+rowHeight>bottom)advance();
-      const x=margin+column*(width+gap);
-      doc.setFillColor(blue);doc.rect(x,y,width,4.3,'F');
-      doc.setFont('helvetica','bold');doc.setTextColor('#ffffff');
-      fitText(division+(index?' (continued)':'')+'  |  '+fmt(rows.length)+' offices',x+1.4,y+3,width-2.8,8);
-      doc.setFillColor('#e5edf4');doc.rect(x,y+4.3,width,groupHeight-4.3,'F');
-      doc.setTextColor(ink);
-      printRow(['Office ID',section.office+' Name','Sub Division',section.header],x,y+7.2,true);
-      y+=groupHeight;
-      while(index<rows.length&&rowsInColumn<50&&y+rowHeight<=bottom){
-       doc.setFillColor(index%2?'#edf3f7':'#f8fafc');doc.rect(x,y,width,rowHeight,'F');
-       printRow(rows[index],x,y+2.85,false);
-       index++;rowsInColumn++;y+=rowHeight;
-      }
-      y+=1.5;
+    d.groups=[...groups].map(([division,rows])=>({division,rows}));
+    d.byDiv=Object.fromEntries(d.groups.map(g=>[g.division,g.rows.length]));
+    d.total=d.groups.reduce((n,g)=>n+g.rows.length,0);
+   }
+   if(!(await needLib2('jspdf')))return;
+   const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+   doc.setProperties({title:'Indore Region Office Booking Lists - '+mFull(m)});
+   const margin=10,gap=5,PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight();
+   const colW=(PW-2*margin-gap)/2,top=36,bottom=PH-14,RH=4.2,GH=9,GAP=2;
+   const navy='#16344f',ink='#182d3e',gold='#d9a400',soft='#e5edf4';
+   const today=new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
+   const asOn=NB.asOn(m);
+   const fitText=(value,x,y,maxWidth,size=7.6,align='left')=>{
+    const label=String(value??'');
+    doc.setFontSize(size);
+    const w=doc.getTextWidth(label);
+    if(w>maxWidth)doc.setFontSize(size*maxWidth/w);
+    doc.text(label,x,y,{align});
+   };
+   /* column-balanced layout: pages are filled evenly, so a short list never leaves half a page empty */
+   const place=(groups,cap)=>{
+    const pages=[[[],[]]];let col=0,used=0;
+    const next=()=>{if(col===0){col=1;used=0}else{pages.push([[],[]]);col=0;used=0}};
+    for(const g of groups){
+     let i=0;
+     while(i<g.rows.length){
+      const left=g.rows.length-i,need=GH+Math.min(left,3)*RH;
+      if(used>0&&used+need>cap){next();continue}
+      const fit=Math.max(1,Math.min(left,Math.floor((cap-used-GH)/RH)));
+      pages[pages.length-1][col].push({division:g.division,rows:g.rows.slice(i,i+fit),cont:i>0,total:g.rows.length});
+      used+=GH+fit*RH+GAP;i+=fit;
+      if(i<g.rows.length)next();
      }
     }
+    return pages;
+   };
+   const layout=groups=>{
+    const full=bottom-top,P=place(groups,full).length;
+    let lo=GH+3*RH,hi=full;
+    for(let k=0;k<22;k++){const mid=(lo+hi)/2;if(place(groups,mid).length<=P)hi=mid;else lo=mid}
+    return place(groups,hi);
+   };
+   let pageNo=1;
+   for(const d of defs){d.pages=d.total?layout(d.groups):[];d.start=d.pages.length?pageNo+1:0;pageNo+=d.pages.length}
+   const totalPages=pageNo;
+   const band=(title,sub)=>{
+    doc.setFillColor(navy);doc.rect(0,0,PW,24,'F');
+    doc.setFillColor(gold);doc.rect(0,24,PW,1.2,'F');
+    doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(15);
+    doc.text(title,margin,11.5);
+    doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+    doc.text(sub,margin,18);
+    doc.setFontSize(8.5);doc.text(mFull(m),PW-margin,11.5,{align:'right'});
+    doc.text('Department of Posts · Indore Region',PW-margin,18,{align:'right'});
+    doc.setTextColor(ink);
+   };
+   /* ---- page 1: summary ---- */
+   band('Office Booking Lists','Summary of selected lists · MO + Parcel + IRGB booking, '+mFull(m)+(asOn?' · '+asOn:''));
+   let y=34;
+   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Lists included',margin,y);y+=3;
+   const sx=[margin,margin+9,margin+PW-2*margin-34,margin+PW-2*margin-14];
+   doc.setFillColor(navy);doc.rect(margin,y,PW-2*margin,6.4,'F');doc.setTextColor('#ffffff');doc.setFontSize(8.2);
+   doc.text('#',sx[0]+2,y+4.4);doc.text('List and rule',sx[1],y+4.4);doc.text('Offices',sx[2]+20,y+4.4,{align:'right'});doc.text('Page',sx[3]+12,y+4.4,{align:'right'});
+   y+=6.4;doc.setTextColor(ink);
+   defs.forEach((d,i)=>{
+    doc.setFillColor(i%2?'#edf3f7':'#f8fafc');doc.rect(margin,y,PW-2*margin,10,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(8.6);doc.text(String(i+1),sx[0]+2,y+4.2);
+    fitText(d.title,sx[1],y+4.2,sx[2]-sx[1]-4,8.8);
+    doc.setFont('helvetica','normal');doc.setTextColor('#4a5b6a');fitText(d.rule,sx[1],y+8,sx[2]-sx[1]-4,7);doc.setTextColor(ink);
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(fmt(d.total),sx[2]+20,y+5.6,{align:'right'});
+    doc.setFont('helvetica','normal');doc.text(d.start?String(d.start):'—',sx[3]+12,y+5.6,{align:'right'});
+    y+=10;
+   });
+   y+=7;
+   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Division-wise count of offices',margin,y);y+=3;
+   const divW=PW-2*margin,firstW=Math.min(54,divW*.28),cw=(divW-firstW)/defs.length,rowH=Math.min(6.2,Math.max(4.6,(bottom-y-16)/(allDivs.length+2)));
+   doc.setFillColor(navy);doc.rect(margin,y,divW,7.4,'F');doc.setTextColor('#ffffff');doc.setFontSize(7.8);
+   doc.text('Division',margin+2,y+4.9);
+   defs.forEach((d,i)=>fitText(d.short,margin+firstW+i*cw+cw/2,y+4.9,cw-2,7.6,'center'));
+   y+=7.4;doc.setTextColor(ink);
+   const drawRow=(label,vals,fill,bold)=>{
+    doc.setFillColor(fill);doc.rect(margin,y,divW,rowH,'F');
+    doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8);
+    fitText(label,margin+2,y+rowH*.68,firstW-3,8);
+    vals.forEach((v,i)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.2);doc.text(fmt(v),margin+firstW+i*cw+cw/2,y+rowH*.68,{align:'center'})});
+    y+=rowH;
+   };
+   allDivs.forEach((dv,i)=>drawRow(dv,defs.map(d=>d.byDiv[dv]||0),i%2?'#edf3f7':'#f8fafc',false));
+   drawRow('INDORE REGION TOTAL',defs.map(d=>d.total),'#fff4d6',true);
+   doc.setDrawColor('#b9c6d1');doc.setLineWidth(.2);doc.rect(margin,y-rowH*(allDivs.length+1)-7.4,divW,rowH*(allDivs.length+1)+7.4);
+   doc.setFont('helvetica','normal');doc.setFontSize(7.4);doc.setTextColor('#4a5b6a');
+   doc.text('Offices excluded from booking (non-booking offices) are not counted. Value shown beside each office = booking in '+mFull(m)+'.',margin,y+6);
+   /* ---- list pages ---- */
+   const printRow=(cells,x,y0,isHeader)=>{
+    doc.setFont('helvetica',isHeader?'bold':'normal');
+    fitText(cells[0],x+1.4,y0,17.5,7.4);
+    fitText(cells[1],x+19.5,y0,colW*.40,7.4);
+    fitText(cells[2],x+19.5+colW*.40+1.5,y0,colW-(19.5+colW*.40+1.5)-15,7.4);
+    fitText(cells[3],x+colW-1.4,y0,13,7.4,'right');
+   };
+   for(const d of defs){
+    d.pages.forEach((pg,pi)=>{
+     doc.addPage();
+     band(d.title,'India Post · Indore Region · '+mFull(m)+' · '+d.rule);
+     doc.setFont('helvetica','bold');doc.setFontSize(8.6);doc.setTextColor(ink);
+     doc.text(fmt(d.total)+' offices in '+d.groups.length+' division'+(d.groups.length>1?'s':'')+(asOn?'   |   '+asOn:''),margin,31);
+     doc.setFont('helvetica','normal');doc.setTextColor('#4a5b6a');doc.text('List page '+(pi+1)+' of '+d.pages.length,PW-margin,31,{align:'right'});doc.setTextColor(ink);
+     pg.forEach((col,ci)=>{
+      let yy=top;const x=margin+ci*(colW+gap);
+      for(const b of col){
+       doc.setFillColor(navy);doc.rect(x,yy,colW,4.6,'F');
+       doc.setFont('helvetica','bold');doc.setTextColor('#ffffff');
+       fitText(b.division+(b.cont?' (contd.)':'')+'  |  '+fmt(b.total)+' offices',x+1.4,yy+3.2,colW-2.8,8);
+       doc.setFillColor(soft);doc.rect(x,yy+4.6,colW,GH-4.6,'F');
+       doc.setTextColor(ink);
+       printRow(['Office ID',d.office+' Name','Sub Division',d.header],x,yy+7.6,true);
+       yy+=GH;
+       b.rows.forEach((r,ri)=>{
+        doc.setFillColor(ri%2?'#edf3f7':'#f8fafc');doc.rect(x,yy,colW,RH,'F');
+        doc.setTextColor(ink);printRow(r,x,yy+2.95,false);yy+=RH;
+       });
+       yy+=GAP;
+      }
+     });
+    });
    }
-   for(let p=1;p<=page;p++){
-    doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(ink);
-    doc.text('Page '+p+' of '+page,pageWidth-margin,pageHeight-6,{align:'right'});
+   for(let p=1;p<=totalPages;p++){
+    doc.setPage(p);
+    doc.setDrawColor(gold);doc.setLineWidth(.4);doc.line(margin,PH-11,PW-margin,PH-11);
+    doc.setFont('helvetica','normal');doc.setFontSize(7.6);doc.setTextColor('#4a5b6a');
+    doc.text('Generated on '+today+' · Source: office-wise booking data, '+mFull(m)+(asOn?' · '+asOn:''),margin,PH-6.5);
+    doc.text('Page '+p+' of '+totalPages,PW-margin,PH-6.5,{align:'right'});
    }
    doc.save('Indore_Office_Booking_Lists_'+m+'.pdf');
   }catch(e){
@@ -7007,8 +7096,8 @@ const ESS=(()=>{
   `<div class="card"><h3>Essential Data Audit — Source / PDF Cross-check</h3><div id="essAudit" class="hint">Run the source and mapping audit before exporting article reports.</div><button class="b alt" onclick="ESS.audit()">Reconcile RAW CSV / Google Sheets against PDF totals + Fix Office Mapping</button></div>`+
   `<div class="card"><h3>Central Article Count Audit</h3><button class="b sm alt" onclick="ESS.centralAudit()">Check all sources and fixed mapping</button><div id="centralESSAudit"></div></div>`+
    box('Essential Report — Main',main,'Targets, previous year comparison, day-wise and monthly summaries.')+
-  box('Essential Report — Top / Bottom / Nil',special,'Top and Bottom 10 lists, subdivision performance, and zero-booking office counts.',
-   '<button type="button" class="b sm" onclick="ESS.officeListsPDF(this)">Current Month Office Lists PDF</button>')+
+  box('Essential Report — Top / Bottom / Nil',special.concat(officeLists),'Top and Bottom 10 lists, subdivision performance, and zero-booking office counts. Rows starting with “Office List PDF” are office-name lists: tick the lists you want and click <b>Office Lists PDF</b> (current month).',
+   '<button type="button" class="b sm" onclick="ESS.officeListsPDF(this)">Office Lists PDF (ticked lists)</button>')+
   `<div class="card"><h3>POSB Report Period</h3><select id="essPosbPeriod" onchange="ESS.posbPeriod(this.value)"><option value="month" ${posbPeriod==='month'?'selected':''}>Selected Month</option><option value="cum" ${posbPeriod==='cum'?'selected':''}>April to Selected Month (Cumulative)</option><option value="q1" ${posbPeriod==='q1'?'selected':''}>Q1 (Apr–Jun)</option><option value="q2" ${posbPeriod==='q2'?'selected':''}>Q2 (Jul–Sep)</option><option value="h1" ${posbPeriod==='h1'?'selected':''}>Half Year (Apr–Sep)</option><option value="aprOct" ${posbPeriod==='aprOct'?'selected':''}>April to October</option></select></div>`+
   box('Essential Report — POSB',posbItems,'POSB monthly and progressive reports, division totals, ranking reports; office-wise NIL lists are Excel-only.')+
   box('Essential Report — Imported from Other Sections',imported.map((p,i)=>['import_'+i,p.title]),'Saved report pages sent from Sub Division Reports or the Report section. You can remove an imported entry without affecting permanent reports.')+
@@ -7034,7 +7123,7 @@ const ESS=(()=>{
   if(building)return;
   building=true;
   const generation=revision;
-  const ids=[...all.map(([id])=>id),...imported.map((_,i)=>'import_'+i)].filter(checked);
+  const ids=[...all.map(([id])=>id),...imported.map((_,i)=>'import_'+i)].filter(id=>!id.startsWith('ol_')).filter(checked);
   const root=document.getElementById('essentialPreview'),label=document.getElementById('essStatus');
   label.textContent='Preparing preview…';
   if(viewer)viewer.disconnect();
@@ -7102,12 +7191,12 @@ const ESS=(()=>{
  const list=(i,type)=>{const p=pages[i];if(!p||!p.groups)return;const m=p.reportMonth;const data=[['Division','Sub Division','Office ID','Office Name','Class','MO','Parcel','IRGB','All Articles']];for(const g of p.groups)for(const o of (type==='above'?g.above:g.zero)){data.push([g.d,g.sd,o.id,o.name,o.cl,metric(o,'mo',p.listingFY?null:m),metric(o,'par',p.listingFY?null:m),metric(o,'irgb',p.listingFY?null:m),metric(o,'total',p.listingFY?null:m)])}csv(data,'Indore_'+p.eid+'_'+type+'_offices_'+m+'.csv')};
  const fromSD=()=>{const a=window.__sdhPages||[];if(!a.length)return alert('First click Done — Generate Preview in Sub Division Reports.');let count=0;for(const p of a){let html;try{html=p.html()}catch(e){continue}const title=p.t||'Imported Report';if(!imported.some(x=>x.title===title&&x.html===html)){imported.push({title,html});count++}}save();toast(count+' report(s) sent to Essential Reports');};
  const fromReport=()=>{const report=document.querySelector('#reportBox');if(!report||!report.querySelector('table'))return alert('Generate a report first.');const title='Main Report · '+mFull(document.getElementById('monthSel')?.value||current());imported.push({title,html:wrapper(title,report.innerHTML)});save();toast('Report sent to Essential Reports')};
- const sectionIds=key=>({Essential_Report___Main:main,Essential_Report___Top___Bottom___Nil:special,Essential_Report___POSB:posbItems,Essential_Report___Imported_from_Other_Sections:imported.map((p,i)=>['import_'+i,p.title])}[key]||[]).map(x=>x[0]);
+ const sectionIds=key=>({Essential_Report___Main:main,Essential_Report___Top___Bottom___Nil:special.concat(officeLists),Essential_Report___POSB:posbItems,Essential_Report___Imported_from_Other_Sections:imported.map((p,i)=>['import_'+i,p.title])}[key]||[]).map(x=>x[0]);
  const sectionTick=(key,value)=>{sectionIds(key).forEach(id=>selected[id]=value);save();invalidate();draw()};
  const sectionDownload=async(key,format)=>{
   if(building)return alert('Report generation is in progress');
-  const ids=sectionIds(key).filter(checked);
-  if(!ids.length)return alert('Please select at least one report in this section');
+  const ids=sectionIds(key).filter(id=>!id.startsWith('ol_')).filter(checked);
+  if(!ids.length)return alert('Please select at least one report in this section (Office List rows are exported with the "Office Lists PDF" button)');
   if(ids.some(id=>id.startsWith('posb_')))await SBX._S.ready;
   const list=[];
   for(const job of selectedReports(ids)){
