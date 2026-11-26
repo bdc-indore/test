@@ -6560,12 +6560,7 @@ const ESS=(()=>{
   ['posb_art_bottom4_so','POSB+ARTICLE BOTTOM 4 — SO per Division (A/c Open / Close / Net + MO / Parcel / IRGB)'],
  ['posb_matrix_region','POSB — Indore Region Month-wise Target / Net Addition / % / Shortfall']];
  const officeLists=[
-  ['ol_bo_nil','Office List PDF — BO with Nil Booking (0 articles)'],
-  ['ol_bo_lt10','Office List PDF — BO with Less Than 10 Articles (1 to 9)'],
-  ['ol_so_gt200','Office List PDF — SO with More Than 200 Articles (MO + Parcel + IRGB)'],
-  ['ol_so_lt200','Office List PDF — SO with Less Than 200 Articles (MO + Parcel + IRGB)'],
-  ['ol_so_gt50p','Office List PDF — SO with More Than 50 Parcels'],
-  ['ol_so_lt50p','Office List PDF — SO with Less Than 50 Parcels']
+  ['ol_all','Office Monitoring Lists — Current Month (one PDF: BO Nil · SO Nil Parcel · SO below 200 Articles · SO below 50 Parcels · BO with 7–9 Articles)']
  ];
  const all=main.concat(special,officeLists,posbItems), names=Object.fromEntries(all);
  let posbPeriod='month';let selected={}, imported=[], options={sehore:false,rms:false},selectedMonths=[],pages=[],ready=false,viewer=null,building=false;let pendingRefresh=false,revision=0;
@@ -6753,15 +6748,14 @@ const ESS=(()=>{
    const offices=CENTRAL_ARTICLES.offices({months:[m],sehore:options.sehore,rms:options.rms})
     .filter(o=>!excludedBooking(o));
    if(!offices.length)return alert('No offices are available in the active mapping and division selection.');
+   if(!checked('ol_all'))return alert('Please tick the "Office Monitoring Lists" row first.');
    const defs=[
-    {id:'ol_bo_nil',short:'BO Nil',title:'BO — Nil Booking',rule:'Branch Offices with 0 articles (MO + Parcel + IRGB)',office:'BO',field:'total',header:'Articles',matches:n=>n===0},
-    {id:'ol_bo_lt10',short:'BO < 10',title:'BO — Less Than 10 Articles',rule:'Branch Offices with 1 to 9 articles (MO + Parcel + IRGB); Nil offices are in the Nil list',office:'BO',field:'total',header:'Articles',matches:n=>n>0&&n<10},
-    {id:'ol_so_gt200',short:'SO > 200',title:'SO — More Than 200 Articles',rule:'Sub Offices with more than 200 articles (MO + Parcel + IRGB)',office:'SO',field:'total',header:'Articles',matches:n=>n>200},
-    {id:'ol_so_lt200',short:'SO < 200',title:'SO — Less Than 200 Articles',rule:'Sub Offices with less than 200 articles (MO + Parcel + IRGB), including Nil',office:'SO',field:'total',header:'Articles',matches:n=>n<200},
-    {id:'ol_so_gt50p',short:'SO > 50 Parcel',title:'SO — More Than 50 Parcels',rule:'Sub Offices with more than 50 parcel bookings',office:'SO',field:'par',header:'Parcels',matches:n=>n>50},
-    {id:'ol_so_lt50p',short:'SO < 50 Parcel',title:'SO — Less Than 50 Parcels',rule:'Sub Offices with less than 50 parcel bookings, including Nil',office:'SO',field:'par',header:'Parcels',matches:n=>n<50}
-   ].filter(d=>checked(d.id));
-   if(!defs.length)return alert('Please tick at least one Office List row first.');
+    {short:'BO Nil',title:'BO — Nil Booking (Zero Articles)',rule:'Branch Offices with NO article booked this month (MO + Parcel + IRGB = 0)',office:'BO',field:'total',header:'Articles',matches:n=>n===0},
+    {short:'SO Nil Parcel',title:'SO — Nil Parcel Booking',rule:'Sub Offices with NO parcel booked this month (Parcel = 0)',office:'SO',field:'par',header:'Parcels',matches:n=>n===0},
+    {short:'SO < 200',title:'SO — Low Article Booking (Below 200)',rule:'Sub Offices with fewer than 200 articles this month (MO + Parcel + IRGB), including Nil',office:'SO',field:'total',header:'Articles',matches:n=>n<200},
+    {short:'SO < 50 Parcel',title:'SO — Low Parcel Booking (Below 50)',rule:'Sub Offices with fewer than 50 parcels this month, including Nil',office:'SO',field:'par',header:'Parcels',matches:n=>n<50},
+    {short:'BO 7 to 9',title:'BO — Close to 10 Articles (7 to 9): Can Move to “BO > 10”',rule:'Branch Offices with 7, 8 or 9 articles (MO + Parcel + IRGB) – just short of 10; a few more bookings will take them above 10',office:'BO',field:'total',header:'Articles',matches:n=>n>=7&&n<10}
+   ];
    const classOf=o=>String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,'');
    const typeCodes={BO:['BO','BRANCHOFFICE'],SO:['SO','SUBOFFICE']};
    const sorted=offices.sort((a,b)=>a.div.localeCompare(b.div)||a.sd.localeCompare(b.sd)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
