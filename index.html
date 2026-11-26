@@ -3274,7 +3274,7 @@ function nbStat(){const e=document.getElementById('nbStat');if(!e)return;const A
 
 if(!NB.S.seeded){for(const k in NB.DEF_ALIAS)if(!(k in NB.S.alias))NB.S.alias[k]=NB.DEF_ALIAS[k];NB.S.seeded=1;NB.save()}
 const _od=officeDiv;officeDiv=id=>_od(NB.S.alias[id]||id);
-NB.load();
+NB.ready=NB.load();
 
 /* ===== REPORTS + PPT + PDF add-on ===== */
 const NB_LIBS={PptxGenJS:['https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js','https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js','https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'],html2canvas:['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'],jspdf:['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js','https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js']};
@@ -6726,6 +6726,104 @@ const ESS=(()=>{
   const html=wrapper(names[id],table(hdr,rows)+`<p class="sdh-note">${parcel?'Parcel only':'All Articles = MO + Parcel + IRGB'}. ${isNilFY?'':'Threshold strictly greater than '+cut+'. '}Office lists: use the download controls beside the report preview.</p>`,isFY?'FY cumulative through '+mFull(m):mFull(m));
   return pg(id,names[id],html,{lists:list.map(g=>({label:g.d+' / '+g.sd,rows:[['Office ID','Office Name','Class','Division','Sub Division','MO','Parcel','IRGB','All Articles'],...g.zero.map(o=>[o.id,o.name,o.cl,o.div,o.sd,metric(o,'mo',isFY?null:m),metric(o,'par',isFY?null:m),metric(o,'irgb',isFY?null:m),metric(o,'total',isFY?null:m)])]})),groups:list,listingFY:isFY});
  };
+ const officeListsPDF=async button=>{
+  if(building||button.disabled)return;
+  button.disabled=true;
+  try{
+   const parts=new Intl.DateTimeFormat('en',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+   const m=['year','month'].map(type=>parts.find(p=>p.type===type).value).join('-');
+   await NB.ready;
+   if(FY_SHEETS.MONTHS.includes(m))await FY_SHEETS.ensure();
+   if(!CENTRAL_ARTICLES.get(m).present)return alert('Office-wise booking data for '+mFull(m)+' is unavailable. Load that month’s data before downloading.');
+   const offices=CENTRAL_ARTICLES.offices({months:[m],sehore:options.sehore,rms:options.rms})
+    .filter(o=>!excludedBooking(o));
+   if(!offices.length)return alert('No offices are available in the active mapping and division selection.');
+   const sections=[
+    {title:'BO Nil Booking',rule:'0 total articles',office:'BO',field:'total',header:'Total',matches:n=>n===0},
+    {title:'SO with More Than 200 Articles',rule:'All articles = MO + Parcel + IRGB',office:'SO',field:'total',header:'Articles',matches:n=>n>200},
+    {title:'SO with More Than 50 Parcels',rule:'Parcel bookings',office:'SO',field:'par',header:'Parcels',matches:n=>n>50}
+   ];
+   const classOf=o=>String(o.cl||'').toUpperCase().replace(/[^A-Z]/g,'');
+   const typeCodes={BO:['BO','BRANCHOFFICE'],SO:['SO','SUBOFFICE']};
+   const sorted=offices.sort((a,b)=>a.div.localeCompare(b.div)||a.sd.localeCompare(b.sd)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+   if(!(await needLib2('jspdf')))return;
+   const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+   doc.setProperties({title:'Indore Region Office Booking Lists - '+mFull(m)});
+   const margin=8,gap=4,pageWidth=doc.internal.pageSize.getWidth(),pageHeight=doc.internal.pageSize.getHeight();
+   const width=(pageWidth-2*margin-gap)/2,top=27,bottom=pageHeight-13,rowHeight=4.05,groupHeight=8.4;
+   const blue='#16344f',ink='#182d3e';
+   let page=0;
+   const fitText=(value,x,y,maxWidth,size=7.6,align='left')=>{
+    const label=String(value??'');
+    doc.setFontSize(size);
+    const measured=doc.getTextWidth(label);
+    if(measured>maxWidth)doc.setFontSize(size*maxWidth/measured);
+    doc.text(label,x,y,{align});
+   };
+   for(const section of sections){
+    const groups=new Map();
+    for(const o of sorted){
+     const count=metric(o,section.field,m);
+     if(!typeCodes[section.office].includes(classOf(o))||!section.matches(count))continue;
+     if(!groups.has(o.div))groups.set(o.div,[]);
+     groups.get(o.div).push([o.id,o.name,o.sd,fmt(count)]);
+    }
+    const total=[...groups.values()].reduce((n,rows)=>n+rows.length,0);
+    let column=0,y=top,rowsInColumn=0;
+    const startPage=()=>{
+     if(page++)doc.addPage();
+     column=0;y=top;rowsInColumn=0;
+     doc.setFillColor(blue);doc.rect(margin,7,pageWidth-2*margin,12,'F');
+     doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(13);
+     doc.text(section.title,margin+3,12.2);
+     doc.setFont('helvetica','normal');doc.setFontSize(8);
+     doc.text('India Post | Indore Region | '+mFull(m),margin+3,16.3);
+     doc.setTextColor(ink);
+     doc.text(section.rule+' | '+fmt(total)+' offices',margin,23);
+    };
+    const advance=()=>{
+     if(column===1)startPage();
+     else{column=1;y=top;rowsInColumn=0}
+    };
+    const printRow=(cells,x,y0,isHeader)=>{
+     doc.setFont('helvetica',isHeader?'bold':'normal');
+     fitText(cells[0],x+1.4,y0,17.5);
+     fitText(cells[1],x+20,y0,37);
+     fitText(cells[2],x+58,y0,width-73);
+     fitText(cells[3],x+width-1.4,y0,13,7.6,'right');
+    };
+    startPage();
+    if(!total)doc.text('No offices matched this list.',margin,top+4);
+    for(const [division,rows] of groups){
+     let index=0;
+     while(index<rows.length){
+      if(rowsInColumn===50||y+groupHeight+rowHeight>bottom)advance();
+      const x=margin+column*(width+gap);
+      doc.setFillColor(blue);doc.rect(x,y,width,4.3,'F');
+      doc.setFont('helvetica','bold');doc.setTextColor('#ffffff');
+      fitText(division+(index?' (continued)':'')+'  |  '+fmt(rows.length)+' offices',x+1.4,y+3,width-2.8,8);
+      doc.setFillColor('#e5edf4');doc.rect(x,y+4.3,width,groupHeight-4.3,'F');
+      doc.setTextColor(ink);
+      printRow(['Office ID',section.office+' Name','Sub Division',section.header],x,y+7.2,true);
+      y+=groupHeight;
+      while(index<rows.length&&rowsInColumn<50&&y+rowHeight<=bottom){
+       doc.setFillColor(index%2?'#edf3f7':'#f8fafc');doc.rect(x,y,width,rowHeight,'F');
+       printRow(rows[index],x,y+2.85,false);
+       index++;rowsInColumn++;y+=rowHeight;
+      }
+      y+=1.5;
+     }
+    }
+   }
+   for(let p=1;p<=page;p++){
+    doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(ink);
+    doc.text('Page '+p+' of '+page,pageWidth-margin,pageHeight-6,{align:'right'});
+   }
+   doc.save('Indore_Office_Booking_Lists_'+m+'.pdf');
+  }catch(e){
+   console.error(e);alert('Office booking list PDF failed: '+e.message);
+  }finally{button.disabled=false}
+ };
  const growth=(id,m)=>{
   const [yr,mn]=m.split('-').map(Number),pd=new Date(yr,mn-2,1),prior=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0');
   const vert=id.endsWith('_mo')?'mo':id.endsWith('_par')?'par':'irgb',sd=id.includes('_sd_');
@@ -6904,12 +7002,13 @@ const ESS=(()=>{
   };
   const checked=id=>selected[id]===true||(selected[id]===undefined&&!/^(import_|posb_|growth_mom_)/.test(id)&&id!=='daily_div'&&!id.startsWith('so_all100'));
  const item=([id,title])=>`<tr><td style="width:58px;text-align:center"><input type="checkbox" ${checked(id)?'checked':''} onchange="ESS.tick('${id}',this.checked)"></td><td>${escv(title)}${id.startsWith('import_')?` <button class="b sm gray" onclick="ESS.remove(${Number(id.slice(7))})">Remove</button>`:''}</td></tr>`;
- const box=(title,items,desc)=>`<div class="card"><h3>${title}</h3><div class="row"><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',true)">Select All</button><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',false)">Clear All</button><button class="b sm" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','pdf')">PDF</button><button class="b sm alt" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','ppt')">PPT</button><button class="b sm" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','xls')">Excel</button></div><p class="hint">${desc}</p><div class="wrap"><table class="ess-picker"><thead><tr><th>PDF</th><th>Report Name</th></tr></thead><tbody>${items.map(item).join('')}</tbody></table></div></div>`;
+ const box=(title,items,desc,actions='')=>`<div class="card"><h3>${title}</h3><div class="row"><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',true)">Select All</button><button class="b sm gray" onclick="ESS.sectionTick('${title.replace(/[^A-Za-z0-9]/g,'_')}',false)">Clear All</button><button class="b sm" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','pdf')">PDF</button><button class="b sm alt" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','ppt')">PPT</button><button class="b sm" style="background:#1d6f42;color:#fff;border-color:#1d6f42" onclick="ESS.sectionDownload('${title.replace(/[^A-Za-z0-9]/g,'_')}','xls')">Excel</button>${actions}</div><p class="hint">${desc}</p><div class="wrap"><table class="ess-picker"><thead><tr><th>PDF</th><th>Report Name</th></tr></thead><tbody>${items.map(item).join('')}</tbody></table></div></div>`;
  const draw=()=>{const root=document.getElementById('essentialBody');if(!root)return;const chosen=reportMonths();root.innerHTML=`<div class="card"><h3>Essential Reports — PDF, PPT &amp; Excel Builder</h3><div class="row"><details class="ess-month-picker" style="position:relative"><summary style="cursor:pointer">Report months <strong id="essMonthLabel">${chosen.map(mFull).map(escv).join(', ')}</strong></summary><div style="position:absolute;left:0;z-index:5;min-width:190px;max-height:260px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line,#ddd);padding:8px 12px;border-radius:6px;box-shadow:0 3px 12px #0002">${[...new Set([...avail(),...chosen])].sort().map(x=>`<label style="display:block;padding:4px 0;white-space:nowrap"><input type="checkbox" value="${x}" ${chosen.includes(x)?'checked':''} onchange="ESS.toggleMonth(this)"> ${escv(mFull(x))}</label>`).join('')}</div></details><label><input type="checkbox" ${options.sehore?'checked':''} onchange="ESS.extra('sehore',this.checked)"> Include Sehore</label><label><input type="checkbox" ${options.rms?'checked':''} onchange="ESS.extra('rms',this.checked)"> Include RMS / ID Division</label></div><div class="hint">Both divisions excluded by default (including in all totals/rankings). Essential reports remain listed permanently. Unticking only removes a page from the combined PDF.</div></div>`+
   `<div class="card"><h3>Essential Data Audit — Source / PDF Cross-check</h3><div id="essAudit" class="hint">Run the source and mapping audit before exporting article reports.</div><button class="b alt" onclick="ESS.audit()">Reconcile RAW CSV / Google Sheets against PDF totals + Fix Office Mapping</button></div>`+
   `<div class="card"><h3>Central Article Count Audit</h3><button class="b sm alt" onclick="ESS.centralAudit()">Check all sources and fixed mapping</button><div id="centralESSAudit"></div></div>`+
    box('Essential Report — Main',main,'Targets, previous year comparison, day-wise and monthly summaries.')+
-  box('Essential Report — Top / Bottom / Nil',special,'Top and Bottom 10 lists, subdivision performance, and zero-booking office counts.')+
+  box('Essential Report — Top / Bottom / Nil',special,'Top and Bottom 10 lists, subdivision performance, and zero-booking office counts.',
+   '<button type="button" class="b sm" onclick="ESS.officeListsPDF(this)">Current Month Office Lists PDF</button>')+
   `<div class="card"><h3>POSB Report Period</h3><select id="essPosbPeriod" onchange="ESS.posbPeriod(this.value)"><option value="month" ${posbPeriod==='month'?'selected':''}>Selected Month</option><option value="cum" ${posbPeriod==='cum'?'selected':''}>April to Selected Month (Cumulative)</option><option value="q1" ${posbPeriod==='q1'?'selected':''}>Q1 (Apr–Jun)</option><option value="q2" ${posbPeriod==='q2'?'selected':''}>Q2 (Jul–Sep)</option><option value="h1" ${posbPeriod==='h1'?'selected':''}>Half Year (Apr–Sep)</option><option value="aprOct" ${posbPeriod==='aprOct'?'selected':''}>April to October</option></select></div>`+
   box('Essential Report — POSB',posbItems,'POSB monthly and progressive reports, division totals, ranking reports; office-wise NIL lists are Excel-only.')+
   box('Essential Report — Imported from Other Sections',imported.map((p,i)=>['import_'+i,p.title]),'Saved report pages sent from Sub Division Reports or the Report section. You can remove an imported entry without affecting permanent reports.')+
@@ -7034,7 +7133,7 @@ const ESS=(()=>{
   document.getElementById('essMonthLabel').textContent=selectedMonths.map(mFull).join(', ');
   invalidate();
  };
- return {open:show,done,centralAudit:()=>CENTRAL_ARTICLES.show('centralESSAudit',{months:auditMonths(),sehore:options.sehore,rms:options.rms}),pdf:()=>download('pdf'),ppt:()=>download('ppt'),xlsx:()=>download('xlsx'),pageXlsx,audit,list,fromSD,fromReport,sectionTick,sectionDownload,dataChanged,toggleMonth,posbPeriod(v){posbPeriod=v;invalidate()},
+ return {open:show,done,centralAudit:()=>CENTRAL_ARTICLES.show('centralESSAudit',{months:auditMonths(),sehore:options.sehore,rms:options.rms}),pdf:()=>download('pdf'),ppt:()=>download('ppt'),xlsx:()=>download('xlsx'),pageXlsx,audit,list,fromSD,fromReport,sectionTick,sectionDownload,officeListsPDF,dataChanged,toggleMonth,posbPeriod(v){posbPeriod=v;invalidate()},
   chooseMapping(id){const d=document.getElementById('ess-fix-d-'+id),s=document.getElementById('ess-fix-s-'+id);if(!d||!s)return;const choices=[...(fixedRoster().get(d.value)?.values()||[])].sort();s.innerHTML='<option value="">Select existing Sub Division</option>'+choices.map(v=>'<option value="'+escv(v)+'">'+escv(v)+'</option>').join('')},
   saveMapping(id){const d=document.getElementById('ess-fix-d-'+id),s=document.getElementById('ess-fix-s-'+id);if(!d?.value||!s?.value)return alert('Please choose a division and existing sub division');const sd=SD_NAME_RESOLVE.norm(s.value);if(!fixedRoster().get(d.value)?.has(sd))return alert('Invalid Sub Division: select an existing official Sub Division only');SD_AUDIT.fixes[(NM?'n:':'o:')+id]={dv:d.value,sd:s.value,cl:(allOff()[id]?.cl||'OTHER')};SD_AUDIT.save();aggKey='';aggValue=null;SD_AUDIT.changed();audit()},all(v){all.forEach(([id])=>selected[id]=v);imported.forEach((_,i)=>selected['import_'+i]=v);save();invalidate();draw()},tick(id,v){selected[id]=v;save();invalidate()},extra(k,v){options[k]=v;save();invalidate();draw()},remove(i){imported.splice(i,1);for(let j=i;j<imported.length;j++)selected['import_'+j]=selected['import_'+(j+1)];delete selected['import_'+imported.length];save();invalidate();draw()}};
 })();
