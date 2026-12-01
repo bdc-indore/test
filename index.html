@@ -390,7 +390,7 @@ table.sdp-sum.sdp-sum tr.sdp-sumt td{background:#f2f5f9;font-weight:700}
    <tr><td class="l">D+0 report<small>Office-wise "table" file. Date is asked after upload.</small></td>
     <td><div class="dzs"><label class="dz" data-h="d0"><b>D+0 table file</b><span>click or drop file</span><input type="file" id="d0File"  accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden></label></div><div id="d0UpMsg"></div></td></tr>
    <tr><td class="l">POSB reports<small>Any number of files (Open + Close), any order, mixed divisions supported. Duplicate files are rejected.</small></td>
-    <td><div class="dzs"><label class="dz" data-h="posb"><b>POSB files (unlimited)</b><span>click or drop files</span><input type="file" id="posbFile" multiple accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden></label></div><div class="hint" id="upPosbStat" style="margin-top:6px"></div></td></tr>
+    <td><div class="dzs"><label class="dz" data-h="posb"><b>POSB files (unlimited)</b><span>click or drop files</span><input type="file" id="posbFile" multiple accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden></label></div><div class="hint" id="upPosbStat" style="margin-top:6px"></div><div id="upPosbSummary" aria-live="polite"></div></td></tr>
   </table>
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">File format help</summary><div class="hint">
    Division-wise file: only the <b>division-name</b> column is read. Post-office-wise file: the division column is ignored; only the <b>office-id</b> is read and the division comes from the Office ID master (unknown offices appear in Settings &rarr; Unknown offices). Any product containing "International" is counted as IRGB.<br>
@@ -413,6 +413,7 @@ table.sdp-sum.sdp-sum tr.sdp-sumt td{background:#f2f5f9;font-weight:700}
       <div class="hint">Account OPEN or CLOSE is detected from the product columns, the division from the BO ID / SOL ID mapping sheet. Division/Sub Division always follows mapped BO ID / SOL ID, even when files contain multiple divisions. You can correct the file type below.</div>
       <input type="file" multiple accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden onchange="SBX.add(this.files);this.value=''">
     </label>
+    <div id="sbUploadSummary" aria-live="polite"></div>
     <div id="sbFiles2"></div>
     <div class="row">Uploaded data is for month: <select id="sbUpM" onchange="SBX.setUp(this.value)"></select> data up to date (day): <input type="number" id="sbUpD" min="1" max="31" style="width:60px" onchange="SBX.setDay(this.value)" title="e.g. 15 = data till 15th of the month">
       <button class="b gray sm" onclick="SBX.reset()">Clear uploads</button>
@@ -586,7 +587,7 @@ table.sdp-sum.sdp-sum tr.sdp-sumt td{background:#f2f5f9;font-weight:700}
    <div class="card"><h3>Sub Division Report — CSV/PDF Difference &amp; Office Mapping Correction</h3><div id="sdhSettingsAudit"></div></div>
   <div class="card"><h3>D+0 report settings</h3><div class="row">Worst lists show <input type="number" id="d0N" min="1" style="width:60px"> offices &bull; Minimum mail (Received) to count an office: RTS+Redirect lists <input type="number" id="d0MinR" min="0" style="width:70px"> &bull; Total Actioned lists <input type="number" id="d0MinA" min="0" style="width:70px"> <button class="b sm" onclick="D0.setSet()">Save</button></div><div class="hint">Offices with fewer articles received than the minimum are left out of the worst SO / BO lists, so 1 return out of 1 article does not show as 100%.</div></div>
   <div class="card"><h3>D+0: offices not in office master</h3><div id="d0UnmBox"></div><div class="hint" style="margin-top:6px">Offices of the uploaded D+0 "table" file whose Office ID is not in the built-in master. For each one choose: (A) <b>NEW office</b> - select the division first, then the sub-division of that division, then the class, and press Save; or (B) <b>Add its numbers to an existing office ID</b> - write the office ID it belongs to and press Save. The reports are rebuilt immediately and the choice is remembered for the next uploads.</div></div>
-  <div class="card"><h3>SB office not mapped</h3><div id="sbMapBox"></div><div class="hint" style="margin-top:6px">BO ID / SOL ID found in the uploaded POSB files but not in the mapping sheet. Until you fix it, its numbers are counted in the division written next to the code (sub-division &ldquo;SB OFFICE NOT MAPPED&rdquo;). Add it as a new office (name, class, sub-division) or add its numbers to another ID.</div></div>
+  <div class="card"><h3>SB office not mapped</h3><div id="sbMapBox"></div><div class="hint" style="margin-top:6px">BO ID, SOL ID or Office ID found in the uploaded POSB files but not in the mapping sheet. Until you fix it, its numbers are counted in the division written next to the code (sub-division &ldquo;SB OFFICE NOT MAPPED&rdquo;). You can add it as a new office with its own ID.</div></div>
   <div class="card"><h3>Nil Booking / office-wise settings and Mega PPT / PDF</h3><div id="nbSetBody"></div></div>
   <div class="card">
     <h3>Aadhaar machines and number of SOs (division-wise)</h3>
@@ -4019,7 +4020,7 @@ function sbUse(){const a=NM?SDT_N:SDT_O,b=NM?DT_N:DT_O,c=NM?LBL_N:LBL_O;[SDT,DT,
 /* Targets populated on POSB init after mapping/CSV load. */
 const GREEN=75,ORANGE=60; /* % achievement colours: green >= 75, orange 60-75, red < 60 */
 const OTHER_SD='SB OFFICE NOT MAPPED';
-const S={ok:false,err:'',targetStatus:'Not yet loaded',targetProblems:[],mst:{byId:{},byOff:{}},mstOld:null,mstNew:null,dat:{rows:[],months:[],day:''},ly:{},recs:[],months:[],unm:[],covered:new Set(),up:'',view:'dm',chDiv:'REGION'};
+const S={ok:false,err:'',targetStatus:'Not yet loaded',targetProblems:[],mst:{byId:{},byOff:{}},mstOld:null,mstNew:null,dat:{rows:[],months:[],day:''},ly:{},recs:[],months:[],unm:[],covered:new Set(),uploadCalculated:null,up:'',view:'dm',chDiv:'REGION'};
 const $=i=>document.getElementById(i);
 const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/,/g,''));return isNaN(n)?0:n};
 const cid=v=>String(v==null?'':v).trim().toUpperCase().replace(/\.0$/,'');
@@ -4048,44 +4049,89 @@ function parseLY(t){const r=rowsOf(t),ly={};for(let i=1;i<r.length;i++){const x=
 /* Stable byte fingerprint: detects an identical Excel/CSV even when renamed.
    Two independent 32-bit hashes + length. Kept browser-compatible for file:// as well. */
 function posbFingerprint(buf){const a=new Uint8Array(buf);let h1=2166136261>>>0,h2=2246822519>>>0;for(let i=0;i<a.length;i++){h1=Math.imul(h1^a[i],16777619)>>>0;h2=Math.imul(h2^(a[i]+i%251),3266489917)>>>0}return a.length.toString(16)+':'+h1.toString(16)+':'+h2.toString(16)}
-function posbSameContent(a,b){if(a.fingerprint&&b.fingerprint)return a.fingerprint===b.fingerprint;
-  return a.side===b.side&&Object.keys(a.ent||{}).length===Object.keys(b.ent||{}).length&&
-  Object.keys(a.ent||{}).every(id=>Object.prototype.hasOwnProperty.call(b.ent||{},id)&&a.ent[id]===b.ent[id]);}
 /* ---------- upload files (open / close Excel) ---------- */
 const MIXMIN=1; /* new mapping: files me jis division ka koi bhi office mile, wo division report me shamil (office-wise mapping) */
 const hnorm=h=>String(h==null?'':h).toUpperCase().replace(/[^A-Z0-9]/g,'');
-const isIdH=n=>n.includes('SOLID')||n.includes('BOID')||n.includes('BOCODE');
+const isBOH=n=>n.includes('BOID')||n.includes('BOCODE');
+const isSOLH=n=>n.includes('SOLID')||n==='SOLCODE';
+const isOfficeH=n=>n==='OFFICEID'||n==='OFFICECODE';
+const isIdH=n=>isBOH(n)||isSOLH(n)||isOfficeH(n);
 const SKIP=new Set(['KVN','KVP','NSC8','NSC9','MSSC','NAME','SONAME','OFFICENAME']),LEGACY=['NSS87','NSS92','KVP','NSC9','SANPG','SDIGP','SPNGP'];
-function known(id){const s=sb();id=s.alias[id]||id;return !!((S.mst.byId[id]||[]).length||s.extra[id])}
+function uploadedOfficeMatches(id){
+ const s=sb(),canonical=s.alias[id]||id;
+ if(canonical.startsWith('OfficeID:')){
+  const office=S.mst.byOff[canonical.slice('OfficeID:'.length)];
+  return office?[office]:[];
+ }
+ return S.mst.byId[canonical]||[];
+}
+const uploadIdLabel=id=>id.replace(/^OfficeID:/,'');
 /* Strict numeric read: only a real number / numeric text counts. (parseFloat used to read "12-Nov", "452001 Indore" etc. as numbers) */
 const cellNum=v=>{if(typeof v==='number')return isFinite(v)?v:NaN;const t=String(v==null?'':v).replace(/,/g,'').trim();return /^-?\d+(\.\d+)?$/.test(t)?Number(t):NaN};
 /* Columns that are NOT account counts: names, serial no, totals, pin/date, division text, other id columns */
 const NOTCNT=h=>!h||SKIP.has(h)||isIdH(h)||/NAME|DESC|PIN|DATE|DIVISION|REGION|CIRCLE|OFFICE|BRANCH|REMARK/.test(h)||/^(SNO|SRNO|SLNO|SR|SL|SERIAL\w*|SNUM)$/.test(h)||/TOTAL/.test(h);
 const r2=x=>Math.round(x*100)/100;
-/* rows of the SAME BO/SOL ID inside one file: 'sum' = separate rows, add them (default) | 'max' = repeated copy of same row, count once */
-function mkEnt(raw,mode){const e={};Object.keys(raw).forEach(id=>{const a=raw[id];e[id]=r2(mode==='max'?Math.max(...a):a.reduce((x,y)=>x+y,0))});return e}
-function parseFile(buf,name){const wb=XLSX.read(buf,{type:'array'});let rows=null;for(const n of wb.SheetNames){const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});if(r&&r.length>1){rows=r;break}}
+function parseFile(buf,name){const wb=XLSX.read(buf,{type:'array'});let rows=null,rowOffset=0;for(const n of wb.SheetNames){const sheet=wb.Sheets[n];const r=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});if(r&&r.length>1){rows=r;rowOffset=sheet['!ref']?XLSX.utils.decode_range(sheet['!ref']).s.r:0;break}}
  if(!rows)return{name,error:'Empty file'};
  let hi=rows.findIndex((r,i)=>i<15&&(r||[]).map(hnorm).some(isIdH));if(hi<0)hi=rows.findIndex((r,i)=>i<15&&(r||[]).map(hnorm).includes('MIS'));if(hi<0)return{name,error:'BO ID / SOL ID column nahi mila - Product Wise A/C report me "SOL ID / BOCODE" wala column chahiye (SO-wise summary file map nahi ho sakti)'};
- const hn=rows[hi].map(hnorm);let ic=hn.findIndex(isIdH);if(ic<0)ic=0;const nc=hn.indexOf('NAME');
+ const hn=rows[hi].map(hnorm),boCol=hn.findIndex(isBOH),solCol=hn.findIndex(isSOLH),officeCol=hn.findIndex(isOfficeH);
+ const nameCol=hn.findIndex(h=>h==='NAME'||h==='OFFICENAME');
+ const legacyIdColumn=boCol<0&&solCol<0&&officeCol<0;
  const legacy=hn.some(x=>LEGACY.includes(x));const side=legacy?'close':/clos/i.test(name)?'close':'open';
  /* counted columns = scheme/account columns only */
- let cols=[];hn.forEach((h,c)=>{if(c!==ic&&!NOTCNT(h))cols.push(c)});
- let totCol=hn.findIndex((h,c)=>c!==ic&&/^(GRAND)?TOTAL$/.test(h));
+ let cols=[];hn.forEach((h,c)=>{if(!(legacyIdColumn&&c===0)&&!NOTCNT(h))cols.push(c)});
+ const totCol=hn.findIndex((h,c)=>!(legacyIdColumn&&c===0)&&/^(GRAND)?TOTAL$/.test(h));
  if(!cols.length&&totCol>=0)cols=[totCol]; /* file has only a total column */
- const raw={},nm={},names={};let chkSum=0,chkTot=0,badCells=0,idRows=0;
- for(let i=hi+1;i<rows.length;i++){const r=rows[i];if(!r||!r.length)continue;let id=cid(r[ic]);const rn=nc>=0?String(r[nc]||'').trim():'';if(!id||id.includes('TOTAL')||/^(GRAND\s*)?TOTAL/i.test(rn))continue;
-  let s=0,any=false;cols.forEach(c=>{const v=cellNum(r[c]);if(!isNaN(v)){s+=v;any=true;if(v%1!==0)badCells++}});
-  if(!any)continue; /* heading / blank / text-only row */
-  idRows++;(raw[id]=raw[id]||[]).push(s);nm[id]=rn;names[id]=rn;
-  if(totCol>=0&&cols[0]!==totCol){const t=cellNum(r[totCol]);if(!isNaN(t)){chkSum+=s;chkTot+=t}}}
- const mode='sum',ent=mkEnt(raw,mode),um={},cnt={};let matched=0;
- Object.keys(raw).forEach(id=>{if(known(id)){matched++;const o=(S.mst.byId[sb().alias[id]||id]||[])[0];if(o)cnt[o.div]=(cnt[o.div]||0)+1}else um[id]=nm[id]});
+ const raw=Object.create(null),rowNumbers=Object.create(null),names=Object.create(null);let badCells=0,idRows=0;
+ for(let i=hi+1;i<rows.length;i++){const r=rows[i];if(!r||!r.length)continue;
+  const officeId=cid(r[officeCol]);
+  const id=cid(r[boCol])||cid(r[solCol])||(officeId?'OfficeID:'+officeId:'')||(legacyIdColumn?cid(r[0]):'');
+  const rn=String(r[nameCol]||'').trim();
+  if(!id||/^(GRAND\s*)?TOTAL\s*[:.]?$/i.test(uploadIdLabel(id))||/^(GRAND\s*)?TOTAL\s*[:.]?$/i.test(rn))continue;
+  let total=0,hasCount=false;
+  for(const c of cols){const v=cellNum(r[c]);if(!isNaN(v)){hasCount=true;total+=v;if(v%1!==0)badCells++}}
+  if(legacyIdColumn&&!hasCount)continue;
+  idRows++;(raw[id]=raw[id]||[]).push(total);
+  (rowNumbers[id]=rowNumbers[id]||[]).push(rowOffset+i+1);
+  names[id]=rn;
+ }
+ const ent={},nm={},cnt={},s=sb();
+ Object.keys(raw).forEach(id=>{const o=uploadedOfficeMatches(id)[0];
+  ent[id]=r2(raw[id].reduce((sum,value)=>sum+value,0));
+  if(o)cnt[o.div]=(cnt[o.div]||0)+1;else if(!s.extra[s.alias[id]||id])nm[id]=names[id]});
  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);let fdiv=top.length?top[0][0]:'';if(NM&&top.filter(t=>t[1]>=MIXMIN).length>1)fdiv='MIX';if(!fdiv){const fn=hnorm(name);fdiv=DK.find(d=>fn.includes(hnorm(d)))||''}
- return{name,pv:3,names,side,fdiv,rows:Object.keys(raw).length,idRows,matched,raw,mode,ent,nm:um,cols:cols.map(c=>String(rows[hi][c]).trim()),badCells,chk:totCol>=0&&cols[0]!==totCol?{sum:r2(chkSum),tot:r2(chkTot)}:null}}
-function recomputeEnt(f){f.ent=mkEnt(f.raw||{},f.mode||'sum')}
+ return{name,pv:3,names,side,fdiv,rows:Object.keys(raw).length,idRows,raw,rowNumbers,ent,nm,badCells};
+}
+const POSB_SIDES=['open','close'];
+function collectUploadRows(files){
+ const rows={open:new Map(),close:new Map()};
+ const uploaded={open:0,close:0},byFile=[];
+ files.forEach((f,i)=>{
+  const ids=rows[f.side];let total=0;
+  for(const [id,values] of Object.entries(f.raw||{})){
+   if(!ids.has(id))ids.set(id,[]);
+   values.forEach((value,k)=>{
+    ids.get(id).push({
+     key:(f.fingerprint||'file-'+i)+'#'+k,
+     file:f.name,row:f.rowNumbers?.[id]?.[k],value,name:f.names?.[id]||''
+    });
+    total+=value;
+   });
+  }
+  byFile[i]=r2(total);uploaded[f.side]+=total;
+ });
+ return {rows,uploaded,byFile};
+}
+function uploadChoice(entries,choice){
+ if(!entries?.length)return {key:'',value:0};
+ const latest=entries[entries.length-1];
+ if(entries.length===1)return latest;
+ if(choice==='SUM')return {key:choice,value:entries.reduce((sum,entry)=>sum+entry.value,0)};
+ if(choice==='NONE')return {key:choice,value:0};
+ return (choice&&entries.find(entry=>entry.key===choice||entry.key.startsWith(choice+'#')))||latest;
+}
 /* ---------- calculation ---------- */
-function calc(){if(!S.ok)return;
+function calc(){S.uploadCalculated=null;if(!S.ok)return;
  if(NM&&!S.mstNew){S.recs=[];S.months=[];S.unm=[];return;} // New mapping is mandatory; never misclassify as old.
  const s=sb(),offs={};
  const mk=(oid,name,cls,div,sd,ids)=>{if(NM&&NEW_DSD[oid]&&(!div||!sd)){div=div||NEW_DSD[oid][0];sd=sd||NEW_DSD[oid][1]}return offs[oid]={oid,name,cls,div,sd,ids,m:{}}};
@@ -4098,21 +4144,28 @@ function calc(){if(!S.ok)return;
  S.covered=new Set();
  files.forEach(f=>{const divs=new Set();Object.keys(f.ent||{}).forEach(id=>{
   const canonical=s.alias[id]||id;
-  (S.mst.byId[canonical]||[]).forEach(o=>{const q=NM&&!o.div&&NEW_DSD[o.oid];const dv=q?q[0]:o.div;if(dv&&DK0.includes(dv))divs.add(dv)});
+  uploadedOfficeMatches(id).forEach(o=>{const q=NM&&!o.div&&NEW_DSD[o.oid];const dv=q?q[0]:o.div;if(dv&&DK0.includes(dv))divs.add(dv)});
   if(s.extra[canonical]&&DK0.includes(s.extra[canonical].div))divs.add(s.extra[canonical].div);
  });f.fdivN=divs.size>1?'MIX':([...divs][0]||'');divs.forEach(d=>S.covered.add(d))});
- S.unm=[];S.multi=[];
- /* same ID in several files of the same type (open/open or close/close): NEVER add or average - take ONE file's number.
-    Chosen by user in the conflict panel (s.pick); until chosen, the latest uploaded file wins. */
- const alloc=side=>{const per={};files.forEach(f=>{if(f.side!==side)return;Object.keys(f.raw||{}).forEach(id=>f.raw[id].forEach((v,k)=>(per[id]=per[id]||[]).push({key:f.fingerprint+'#'+k,v:r2(v)})))});const o={};for(const id in per){const c=per[id],pk=(s.pick||{})[side+'|'+id];o[id]=c.length===1?c[0].v:pk==='SUM'?r2(c.reduce((t,x)=>t+x.v,0)):(c.find(x=>pk&&(x.key===pk||x.key.startsWith(pk+'#')))||c[c.length-1]).v}return o};
- const O=alloc('open'),C=alloc('close'),got={};
- new Set([...Object.keys(O),...Object.keys(C)]).forEach(id0=>{const id=s.alias[id0]||id0;let of=(S.mst.byId[id]||[]).slice();
-  if(!of.length&&s.extra[id]){const x=s.extra[id],oid='X-'+id;if(!offs[oid])mk(oid,x.name,x.cls,x.div,x.sd,[id]);of=[offs[oid]]}
-  const o=O[id0]||0,c=C[id0]||0;
-  if(!of.length){const f=files.find(f=>f.ent[id0]!=null)||{},dv=f.fdiv||'UNKNOWN';S.unm.push({id:id0,div:dv,name:(f.nm||{})[id0]||'',o,c});const oid='U-'+id0;mk(oid,(f.nm||{})[id0]||id0,'?',dv,OTHER_SD,[id0]);of=[offs[oid]]}
-  if(of.length>1)S.multi.push({id:id0,offices:of.map(x=>x.name+' ('+x.oid+')')});of.slice(0,1).forEach(x=>{const g=got[x.oid]=got[x.oid]||{o:0,c:0};g.o+=o;g.c+=c})});
+ S.unm=[];
+ const {rows}=collectUploadRows(files);
+ const got={};
+ new Set([...rows.open.keys(),...rows.close.keys()]).forEach(id0=>{
+  const id=s.alias[id0]||id0;
+  let office=uploadedOfficeMatches(id0)[0];
+  if(!office&&s.extra[id]){const x=s.extra[id],oid='X-'+id;office=offs[oid]||mk(oid,x.name,x.cls,x.div,x.sd,[id]);}
+  const chosenTotal=side=>r2(uploadChoice(rows[side].get(id0),s.pick?.[side+'|'+id0]).value);
+  const o=chosenTotal('open'),c=chosenTotal('close');
+  if(!office){const f=files.find(f=>f.ent[id0]!=null)||{},dv=f.fdiv||'UNKNOWN',name=(f.nm||{})[id0]||'';
+   S.unm.push({id:id0,div:dv,name,o,c});
+   office=mk('U-'+id0,name||uploadIdLabel(id0),'?',dv,OTHER_SD,[id0]);
+  }
+  const g=got[office.oid]=got[office.oid]||{o:0,c:0};g.o+=o;g.c+=c;
+ });
+ const calculated={open:0,close:0};
  const last=Math.max(-1,...S.dat.months.map(m=>RP.FY.indexOf(m)));let up='';
- if(files.length){up=s.upMonth||(RP.FY.includes(new Date().toISOString().slice(0,7))?new Date().toISOString().slice(0,7):RP.FY[Math.min(11,last+1)]);S.up=up;Object.values(offs).forEach(of=>{if(S.covered.has(of.div)){const g=got[of.oid]||{o:0,c:0};of.m[up]={o:g.o,c:g.c,n:g.o-g.c}}})}else S.up='';
+ if(files.length){up=s.upMonth||(RP.FY.includes(new Date().toISOString().slice(0,7))?new Date().toISOString().slice(0,7):RP.FY[Math.min(11,last+1)]);S.up=up;Object.values(offs).forEach(of=>{if(S.covered.has(of.div)){const g=got[of.oid]||{o:0,c:0};of.m[up]={o:g.o,c:g.c,n:g.o-g.c};calculated.open+=g.o;calculated.close+=g.c}})}else S.up='';
+ S.uploadCalculated=calculated;
  S.recs=Object.values(offs);S.months=[...new Set([...S.dat.months,...(up?[up]:[])])].sort();
  if(!S.months.includes(s.selM))s.selM='';}
 const selM=()=>sb().selM||S.months[S.months.length-1]||'';
@@ -4498,36 +4551,57 @@ function xlsx0(){if(!S.months.length)return alert('Pehle POSB data Google Sheet 
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(repNil(sel,'month')),'NIL_Opening_BO');XLSX.writeFile(wb,'POSB_Combined_Detailed_'+rpMn(sel)+(S.rx?'_without_Sehore':'')+'.xlsx')}
 /* ---------- UI ---------- */
 const VIEWS=[['dm','Division (month)'],['sm','Sub-Division (month)'],['dp','Division progressive'],['sp','Sub-Division progressive'],['op','Accounts opened'],['om','Offices >10 / NIL'],['yoy','vs Last year'],['ch','Graph']];
-function conflicts(){const s=sb(),out=[];['open','close'].forEach(side=>{const per={};s.files.forEach((f,fi)=>{if(f.side!==side)return;Object.keys(f.raw||{}).forEach(id=>f.raw[id].forEach((v,k)=>(per[id]=per[id]||[]).push({fi,k,key:f.fingerprint+'#'+k,name:f.name,rows:f.raw[id].length,v:r2(v),nm:(f.names||{})[id]||''})))});
- Object.keys(per).forEach(id=>{const c=per[id];if(c.length<2)return;const pk=(s.pick||{})[side+'|'+id],hit=pk&&pk!=='SUM'?c.find(x=>x.key===pk||x.key.startsWith(pk+'#')):null;
-  out.push({side,id,cands:c,chosen:pk==='SUM'?'SUM':(hit||c[c.length-1]),picked:pk==='SUM'||!!hit,same:c.every(x=>x.v===c[0].v),sum:r2(c.reduce((t,x)=>t+x.v,0))})})});return out}
+const uploadCount=n=>r2(n).toLocaleString('en-IN');
+function uploadSummary(files,audit){
+ if(!files.length)return '';
+ const rows=POSB_SIDES.map(side=>{
+  const uploaded=r2(audit.uploaded[side]),calculated=S.uploadCalculated? r2(S.uploadCalculated[side]):null;
+  const diff=calculated===null?null:r2(uploaded-calculated);
+  return `<tr><td><b>${side==='open'?'Account Open':'Account Close'}</b></td><td>${uploadCount(uploaded)}</td><td>${calculated===null?'Pending':uploadCount(calculated)}</td><td class="${diff?'bad':''}">${diff===null?'&mdash;':uploadCount(diff)}</td></tr>`;
+ }).join('');
+ return '<div class="wrap"><table class="s2"><tr><th>Report</th><th>Uploaded total</th><th>System calculated</th><th>Mismatch (Uploaded − Calculated)</th></tr>'+rows+'</table></div><div class="hint">Uploaded totals use the account scheme counts in the office rows.</div>';
+}
+function repeatedUploadIds(audit){
+ const repeated=[];
+ for(const side of POSB_SIDES){
+  for(const [id,entries] of audit.rows[side]){
+   if(entries.length>1)repeated.push({side,id,entries});
+  }
+ }
+ if(!repeated.length)return '';
+ const picks=sb().pick||{};
+ const rows=repeated.map(({side,id,entries})=>{
+  const report=side==='open'?'Open':'Close',label=esc(uploadIdLabel(id));
+  const chosen=uploadChoice(entries,picks[side+'|'+id]);
+  const option=(key,label)=>`<option value="${esc(key)}" ${chosen.key===key?'selected':''}>${label}</option>`;
+  const countField=entry=>uploadCount(entry.value);
+  const options=[option('SUM',entries.length===2?'Add both entries':'Add all entries'),
+   ...entries.map((entry,i)=>option(entry.key,'Use entry '+(i+1)+' ('+countField(entry)+')')),
+   option('NONE','Exclude all entries')].join('');
+  const details=entries.map((entry,i)=>`${i+1}. ${esc(entry.file)}${entry.row?' (row '+entry.row+')':''} &middot; ${countField(entry)}`).join('<br>');
+  return `<tr><td>${report}</td><td><b>${label}</b></td><td>${esc(entries[entries.length-1].name||'')}</td><td style="text-align:left">${details}</td><td><select aria-label="Count choice for ${report} ID ${label}" data-side="${side}" data-id="${esc(id)}" onchange="SBX.pick(this.dataset.side,this.dataset.id,this.value)">${options}</select></td><td>${uploadCount(chosen.value)}</td></tr>`;
+ }).join('');
+ return '<div class="msg warn" style="margin-top:10px"><b>Repeated IDs in the same report type ('+repeated.length+')</b><div>Choose what to count for each ID. The latest entry is selected by default.</div></div><div class="wrap" style="max-height:360px;overflow:auto"><table class="s2"><tr><th>Report</th><th>BO ID / SOL ID / Office ID</th><th>Office</th><th>Uploaded entries</th><th>Count choice</th><th>Count used</th></tr>'+rows+'</table></div>';
+}
 function render(){const el=$('sbStat');if(!el)return;const s=sb();if(NM&&!S.sehoreExplicit)S.rx=true;setX(S.rx);document.querySelectorAll('.sbRg').forEach(e=>e.value=S.rx?'x':'w');const extra=$('sbIncludeSehore');if(extra)extra.checked=!S.rx;
  el.innerHTML=S.ok?`<div class="msg">Mapping: ${Object.keys(S.mst.byOff).length} offices | ${NM?"New target CSV: "+esc(S.targetStatus):"Old mapping: official POSB PDF targets"+(S.oldPdfAudit?.length?' | PDF source total discrepancy: '+S.oldPdfAudit.map(x=>x.d+' SD '+x.subSum+' vs division '+x.division).join('; '):'')} | Achievement: ${esc(S.historyStatus||'Historical data not loaded')} + uploads | FY data: ${S.dat.months.map(rpMn).join(', ')||'not supplied'}${S.dat.day?' (till '+S.dat.day+')':''} | Last year: ${Object.keys(S.ly).length?'loaded':'not loaded'} | Uploads: ${s.files.filter(f=>f.side==='open').length} open, ${s.files.filter(f=>f.side==='close').length} close</div>`:`<div class="msg ${S.err?'err':'warn'}">${S.err?esc(S.err):'Google sheets load ho rahi hain...'}</div>`;
  const ud=$('sbUpD');if(ud)ud.value=s.upDay||'';const um=$('sbUpM');if(um){const cur=s.upMonth||S.up||(RP.FY.includes(new Date().toISOString().slice(0,7))?new Date().toISOString().slice(0,7):RP.FY[0]);um.innerHTML=RP.FY.map(y=>`<option value="${y}" ${y===cur?'selected':''}>${mFull(y)}</option>`).join('')}
+ const audit=collectUploadRows(s.files),summary=uploadSummary(s.files,audit);
+ for(const id of ['sbUploadSummary','upPosbSummary']){const box=$(id);if(box)box.innerHTML=summary}
  const fl=$('sbFiles2');if(fl){
- const idCoverage=f=>{const counts={};Object.keys(f.ent||{}).forEach(id=>{const k=s.alias[id]||id;const v=(S.mst.byId[k]||[])[0];if(!v)return;const q=NM&&!v.div&&NEW_DSD[v.oid],d=q?q[0]:v.div;if(d)counts[d]=(counts[d]||0)+1});return Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([d,n])=>esc(LBL[d]||d)+' ('+n+')').join(', ')||'Unmapped IDs only'};
- const seen={};s.files.forEach(f=>{Object.keys(f.ent||{}).forEach(id=>{const k=f.side+'|'+id;(seen[k]=seen[k]||[]).push(f.name)})});
- const overlaps=Object.entries(seen).filter(([,names])=>names.length>1);
-
- const cf=conflicts().sort((x,y)=>(x.picked-y.picked)||((x.same?1:0)-(y.same?1:0))),un=cf.filter(c=>!c.picked).length,dif=cf.filter(c=>!c.same).length;let cfh='';
- if(cf.length){const oname=c=>{const o=(S.mst.byId[s.alias[c.id]||c.id]||[])[0];return o?esc(o.name)+' <small>('+esc(LBL[o.div]||o.div)+')</small>':esc(c.cands[0].nm||'-')+' <small>(unmapped)</small>'};
-  const lbl=k=>esc(k.name)+(k.rows>1?' (row '+(k.k+1)+')':'');
-  const bulk=['open','close'].map(side=>{const fb=s.files.map((f,fi)=>({f,fi})).filter(x=>x.f.side===side&&cf.some(c=>c.side===side&&c.cands.some(k=>k.fi===x.fi))).map(x=>`<button class="b sm alt" onclick="SBX.pickFile('${side}',${x.fi})">${side==='open'?'OPEN':'CLOSE'}: sab me &quot;${esc(x.f.name)}&quot; lo</button>`);return fb.length?fb.join(' ')+` <button class="b sm" onclick="SBX.pickSum('${side}')">${side==='open'?'OPEN':'CLOSE'}: sab me dono JODO</button>`:''}).filter(Boolean).join('<br>');
-  cfh=`<div class="msg warn" style="margin-top:10px"><b>&#9888; Same BO ID / SOL ID ek se zyada baar mili: ${cf.length} ID</b> (${dif} me data alag, ${cf.length-dif} me data same). Har ID ke liye aap choose karein: <b>ek file ka number lena hai ya dono jodna hai</b>. ${un?`<b>${un} ID abhi choose nahi ki</b> &mdash; inme abhi sabse baad wali file ka number ginta hai.`:'Sab ID choose ho chuki hain.'}<div style="margin:6px 0">${bulk}</div></div><div class="wrap" style="max-height:360px;overflow:auto"><table class="s2"><tr><th>Type</th><th>BO ID / SOL ID</th><th>Office</th><th>Data</th><th style="text-align:left">Kya lena hai?</th></tr>${cf.map((c,j)=>`<tr${c.picked?'':' style="background:#fff8e1"'}><td>${c.side==='open'?'OPEN':'CLOSE'}</td><td><b>${esc(c.id)}</b></td><td style="text-align:left">${oname(c)}</td><td>${c.same?'same':'<b style="color:#b3121b">alag</b>'}</td><td style="text-align:left">${c.cands.map(k=>`<label style="display:block;white-space:nowrap"><input type="radio" name="cf_${j}" ${c.chosen!=='SUM'&&k===c.chosen?'checked':''} onchange="SBX.pick('${c.side}','${encodeURIComponent(c.id)}','${encodeURIComponent(k.key)}')"> ${lbl(k)} = <b>${k.v}</b></label>`).join('')}<label style="display:block;white-space:nowrap;border-top:1px dashed #ccc;margin-top:2px"><input type="radio" name="cf_${j}" ${c.chosen==='SUM'?'checked':''} onchange="SBX.pick('${c.side}','${encodeURIComponent(c.id)}','SUM')"> <b>Dono jodo = ${c.sum}</b></label></td></tr>`).join('')}</table></div>`}
+ const idCoverage=f=>{const counts={};Object.keys(f.ent||{}).forEach(id=>{const v=uploadedOfficeMatches(id)[0];if(!v)return;const q=NM&&!v.div&&NEW_DSD[v.oid],d=q?q[0]:v.div;if(d)counts[d]=(counts[d]||0)+1});return Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([d,n])=>esc(LBL[d]||d)+' ('+n+')').join(', ')||'Unmapped IDs only'};
  let note='';
  if(S.droppedOld&&S.droppedOld.length)note+='<div class="msg err"><b>Purani saved POSB files hata di gayi (naye format se match nahi karti):</b> '+S.droppedOld.map(esc).join(', ')+' &mdash; inhe dobara upload karein.</div>';
- if(S.multi&&S.multi.length)note+='<div class="msg warn"><b>Mapping sheet me ek ID ek se zyada office par hai</b> ('+S.multi.length+'): number sirf pehle office me gina gaya (double count nahi). Example: '+S.multi.slice(0,3).map(x=>esc(x.id)+' &rarr; '+x.offices.map(esc).join(' / ')).join('; ')+'</div>';
  const bad=s.files.filter(f=>f.badCells);if(bad.length)note+='<div class="msg warn">Kuch cells me decimal number mila (account count poora number hona chahiye): '+bad.map(f=>esc(f.name)+' ('+f.badCells+')').join(', ')+'</div>';
- const dupRows=f=>Object.values(f.raw||{}).filter(a=>a.length>1).length;
- fl.innerHTML=s.files.length?'<div class="hint">'+s.files.length+' POSB files accepted. Each BO/SOL ID is mapped individually; mixed-division Excel files are allowed. Account count = scheme columns ka jod (Total / S.No / Name / date columns count nahi hote).</div>'+note+'<div class="wrap"><table class="s2"><tr><th>#</th><th>File</th><th>Type (auto)</th><th>Divisions by mapped BO/SOL ID</th><th>Rows (IDs)</th><th>Matched</th><th>Total accounts</th><th>Columns counted</th><th>Repeated ID rows</th><th></th></tr>'+s.files.map((f,i)=>{const tot=Object.values(f.ent||{}).reduce((a,b)=>a+b,0),dr=dupRows(f),ck=f.chk&&f.chk.sum!==f.chk.tot?'<br><span class="bad">File ke Total column se mismatch: '+f.chk.sum+' vs '+f.chk.tot+'</span>':'';return `<tr><td>${i+1}</td><td>${esc(f.name)}</td><td><select onchange="SBX.setSide(${i},this.value)"><option value="open" ${f.side==='open'?'selected':''}>Account OPEN</option><option value="close" ${f.side==='close'?'selected':''}>Account CLOSE</option></select></td><td style="max-width:360px;text-align:left">${idCoverage(f)}</td><td>${f.rows}</td><td class="${f.matched<f.rows?'bad':''}">${f.matched}/${f.rows}</td><td><b>${Math.round(tot*100)/100}</b>${ck}</td><td style="max-width:240px;text-align:left;font-size:11px">${esc((f.cols||[]).join(', '))}</td><td>${dr?dr+' ID (neeche choose karein)':'-'}</td><td><button class="b sm gray" onclick="SBX.del(${i})">&#10006;</button></td></tr>`}).join('')+'</table></div>'+cfh:'<div class="hint">No files yet.</div>'}
+ fl.innerHTML=s.files.length?note+'<div class="wrap"><table class="s2"><tr><th>#</th><th>File</th><th>Type</th><th>Divisions by mapped ID</th><th>Office rows</th><th>Uploaded total</th><th></th></tr>'+s.files.map((f,i)=>`<tr><td>${i+1}</td><td>${esc(f.name)}</td><td><select onchange="SBX.setSide(${i},this.value)"><option value="open" ${f.side==='open'?'selected':''}>Account Open</option><option value="close" ${f.side==='close'?'selected':''}>Account Close</option></select></td><td style="max-width:360px;text-align:left">${idCoverage(f)}</td><td>${f.idRows??f.rows}</td><td><b>${uploadCount(audit.byFile[i])}</b></td><td><button class="b sm gray" onclick="SBX.del(${i})" aria-label="Remove file">&#10006;</button></td></tr>`).join('')+'</table></div>'+repeatedUploadIds(audit):'<div class="hint">No files yet.</div>'}
 
  const ms=$('sbMonth');if(ms){ms.innerHTML=S.months.map(y=>`<option value="${y}" ${y===selM()?'selected':''}>${mFull(y)}</option>`).join('')}
  /* POSB unified preview is rendered below. */
  const vw=$('sbView');if(!vw)return;if(!S.ok||!S.months.length){vw.innerHTML='<div class="hint">Data load hone ke baad report yahan dikhegi.</div>';return}
  unifiedPreview();setRender()}
 function setRender(){const el=$('sbMapBox');if(!el)return;const s=sb();
- let h=S.unm.length?'<table class="s2"><tr><th>BO ID / SOL ID</th><th>Division (file)</th><th>Name in file</th><th>Open</th><th>Close</th><th>Add as new office (name / class / sub division)</th><th>OR add its numbers to another ID</th></tr>'+S.unm.map((u,i)=>`<tr><td><b>${esc(u.id)}</b></td><td><b>${esc(LBL[u.div]||u.div)}</b></td><td>${esc(u.name)}</td><td>${u.o}</td><td>${u.c}</td><td><input id="sbn_${i}" value="${esc(u.name)}" style="width:130px"> <select id="sbc_${i}"><option>BO</option><option>SO</option><option>HO</option></select> <select id="sbs_${i}">${(SDT[u.div]||[]).map(x=>`<option>${x[0]}</option>`).join('')}</select> <button class="b sm" onclick="SBX.addOff(${i})">Add</button></td><td><input id="sbi_${i}" placeholder="BO ID / SOL ID" style="width:110px"> <button class="b sm alt" onclick="SBX.merge(${i})">Add numbers</button></td></tr>`).join('')+'</table>':'<div class="hint">No unmapped office in the uploaded files.</div>';
- const ex=Object.keys(s.extra),al=Object.keys(s.alias);if(ex.length||al.length)h+='<div style="margin-top:8px"><b>Saved:</b> '+ex.map(id=>`${esc(id)} &rarr; new office "${esc(s.extra[id].name)}" (${esc(s.extra[id].sd)}) <button class="b sm gray" onclick="SBX.delX('e','${esc(id)}')">&#10006;</button>`).join(' | ')+(ex.length&&al.length?' | ':'')+al.map(id=>`${esc(id)} &rarr; ${esc(s.alias[id])} <button class="b sm gray" onclick="SBX.delX('a','${esc(id)}')">&#10006;</button>`).join(' | ')+'</div>';
+ let h=S.unm.length?'<table class="s2"><tr><th>BO ID / SOL ID / Office ID</th><th>Division (file)</th><th>Name in file</th><th>Open</th><th>Close</th><th>Add as new office (name / class / sub division)</th></tr>'+S.unm.map((u,i)=>`<tr><td><b>${esc(uploadIdLabel(u.id))}</b></td><td><b>${esc(LBL[u.div]||u.div)}</b></td><td>${esc(u.name)}</td><td>${u.o}</td><td>${u.c}</td><td><input id="sbn_${i}" value="${esc(u.name)}" style="width:130px"> <select id="sbc_${i}"><option>BO</option><option>SO</option><option>HO</option></select> <select id="sbs_${i}">${(SDT[u.div]||[]).map(x=>`<option>${x[0]}</option>`).join('')}</select> <button class="b sm" onclick="SBX.addOff(${i})">Add</button></td></tr>`).join('')+'</table>':'<div class="hint">No unmapped office in the uploaded files.</div>';
+ const ex=Object.keys(s.extra),al=Object.keys(s.alias);if(ex.length||al.length)h+='<div style="margin-top:8px"><b>Saved:</b> '+ex.map(id=>`${esc(uploadIdLabel(id))} &rarr; new office "${esc(s.extra[id].name)}" (${esc(s.extra[id].sd)}) <button class="b sm gray" onclick="SBX.delX('e','${esc(id)}')">&#10006;</button>`).join(' | ')+(ex.length&&al.length?' | ':'')+al.map(id=>`${esc(id)} &rarr; ${esc(s.alias[id])} <button class="b sm gray" onclick="SBX.delX('a','${esc(id)}')">&#10006;</button>`).join(' | ')+'</div>';
  el.innerHTML=h}
 async function add(list){try{await S.ready}catch(e){}if(!S.ok)return alert('Mapping sheet abhi load nahi hui. Thodi der baad try karein.');
  const s=sb(),fs=[...list].filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));if(!fs.length)return alert('Excel / CSV files select karein.');
@@ -4540,8 +4614,6 @@ async function add(list){try{await S.ready}catch(e){}if(!S.ok)return alert('Mapp
    if(duplicate){duplicates.push(f.name+' = '+duplicate.name);continue}
    const r=parseFile(buf,f.name);if(r.error){bad.push(f.name+': '+r.error);continue}
    r.fingerprint=fingerprint;
-   const same=s.files.find(x=>posbSameContent(x,r));
-   if(same){duplicates.push(f.name+' = '+same.name);continue}
    s.files.push(r);added.push(f.name);
   }catch(err){bad.push(f.name+': '+(err&&err.message||err))}
   if(fi%3===2)await new Promise(resolve=>setTimeout(resolve,0));
@@ -4579,13 +4651,12 @@ async function init(){if(NM&&!S.sehoreExplicit)S.rx=true;S.ready=(async()=>{try{
  calc();
  }catch(e){S.ok=false;S.err=e.message}render()})();return S.ready}
 return{_S:S,parseMap,essentialPages,mainPages,repPages,selM,essHTML,bottom4Art,officeTotals,reportTable:repTable,repPdf,repPpt,mainDone,mainPdf,mainPpt,data:()=>({recs:S.recs,months:S.months,ok:S.ok,files:sb().files.map(f=>f.name)}),init,render,add,xlsx,pages,ppt,calc,tblHTML,posbOff,setX,setRx,useMap,repView,repDownload,repOneDownload,
- setSide:(i,v)=>{sb().files[i].side=v;upd()},pick:(side,eid,ev)=>{const s=sb();(s.pick=s.pick||{})[side+'|'+decodeURIComponent(eid)]=decodeURIComponent(ev);upd()},pickFile:(side,fi)=>{const s=sb(),f=s.files[fi];if(!f)return;s.pick=s.pick||{};conflicts().filter(c=>c.side===side).forEach(c=>{const h=c.cands.filter(x=>x.fi===fi).pop();if(h)s.pick[side+'|'+c.id]=h.key});upd()},pickSum:side=>{const s=sb();s.pick=s.pick||{};conflicts().filter(c=>c.side===side).forEach(c=>{s.pick[side+'|'+c.id]='SUM'});upd()},
- setMode:(i,v)=>{const f=sb().files[i];f.mode=v;recomputeEnt(f);upd()},setDiv:(i,v)=>{const f=sb().files[i];f.fdiv=v;f.man=v?1:0;upd()},del:i=>{sb().files.splice(i,1);upd()},
- reset:()=>{if(!confirm('Saari uploaded POSB files hata dein?'))return;sb().files=[];sb().pick={};upd()},
+ setSide:(i,v)=>{sb().files[i].side=v;upd()},del:i=>{sb().files.splice(i,1);upd()},
+ pick:(side,id,value)=>{const s=sb();(s.pick=s.pick||{})[side+'|'+id]=value;upd()},
+ reset:()=>{if(!confirm('Saari uploaded POSB files hata dein?'))return;const s=sb();s.files=[];s.pick={};upd()},
  setView:v=>{S.view=v;render()},setCh:v=>{S.chDiv=v;render()},setM:v=>{sb().selM=v;save();render()},setDay:v=>{sb().upDay=v?String(Math.min(31,Math.max(1,+v))):'';upd()},setUp:v=>{sb().upMonth=v;upd()},
  refresh:()=>init(),setNewMapping:m=>{S.mstNew=m;if(NM)S.mst=m;mapTargetSkeleton();if(S.rawTargetCSV){try{parseTargetCSV(S.rawTargetCSV)}catch(e){S.targetStatus='Target CSV: '+e.message}}sbUse();calc();render()},
  addOff:i=>{const u=S.unm[i],s=sb();s.extra[u.id]={name:$('sbn_'+i).value.trim()||u.id,cls:$('sbc_'+i).value,sd:$('sbs_'+i).value,div:u.div};upd();toast('Office added')},
- merge:i=>{const u=S.unm[i],t=cid($('sbi_'+i).value);if(!t)return alert('Target BO ID / SOL ID likhein');if(!(S.mst.byId[t]||[]).length)return alert('Ye ID mapping sheet me nahi mili: '+t);sb().alias[u.id]=t;upd();toast('Numbers added to '+t)},
  delX:(k,id)=>{delete sb()[k==='e'?'extra':'alias'][id];upd()}}})();
 
 SBX.init();
