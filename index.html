@@ -389,7 +389,7 @@ table.sdp-sum.sdp-sum tr.sdp-sumt td{background:#f2f5f9;font-weight:700}
     <td><div class="row"><select id="aadCsvM"></select> <select id="aadCsvMap"><option value="n">New mapping</option><option value="o">Old mapping</option></select> <button class="b sm" onclick="aadCsv()">&#11015; Download Aadhaar CSV</button></div><div id="aadCsvMsg" class="hint"></div></td></tr>
    <tr><td class="l">D+0 report<small>Office-wise "table" file. Date is asked after upload.</small></td>
     <td><div class="dzs"><label class="dz" data-h="d0"><b>D+0 table file</b><span>click or drop file</span><input type="file" id="d0File"  accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden></label></div><div id="d0UpMsg"></div></td></tr>
-   <tr><td class="l">POSB reports<small>Any number of files (Open + Close), any order, mixed divisions supported. Duplicate files are rejected.</small></td>
+   <tr><td class="l">POSB reports<small>Select all Open and Close files together. Each confirmed upload replaces the previous POSB files.</small></td>
     <td><div class="dzs"><label class="dz" data-h="posb"><b>POSB files (unlimited)</b><span>click or drop files</span><input type="file" id="posbFile" multiple accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden></label></div><div class="hint" id="upPosbStat" style="margin-top:6px"></div><div id="upPosbSummary" aria-live="polite"></div></td></tr>
   </table>
   <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">File format help</summary><div class="hint">
@@ -409,8 +409,8 @@ table.sdp-sum.sdp-sum tr.sdp-sumt td{background:#f2f5f9;font-weight:700}
     <h3>POSB (SB) &ndash; Account Open / Close upload &amp; Net Addition reports</h3>
     <div id="sbStat"></div>
     <label id="sbDrop" style="display:block;cursor:pointer;text-align:center;border:2px dashed #b3121b;border-radius:10px;padding:18px;margin:8px 0;background:#fffafa" ondragover="event.preventDefault();this.style.background='#fdeaea'" ondragleave="this.style.background='#fffafa'" ondrop="event.preventDefault();this.style.background='#fffafa';SBX.add(event.dataTransfer.files)">
-      <b>Select / drag &amp; drop POSB files (no file limit; Open/Close auto-detected; mixed divisions supported)</b>
-      <div class="hint">Account OPEN or CLOSE is detected from the product columns, the division from the BO ID / SOL ID mapping sheet. Division/Sub Division always follows mapped BO ID / SOL ID, even when files contain multiple divisions. You can correct the file type below.</div>
+      <b>Select / drop all POSB Open and Close files together</b>
+      <div class="hint">Account OPEN or CLOSE is detected from the product columns, the division from the BO ID / SOL ID mapping sheet. Division/Sub Division always follows mapped BO ID / SOL ID, even when files contain multiple divisions. The new batch replaces the previous POSB upload. You can correct the file type below.</div>
       <input type="file" multiple accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/x-csv,text/x-csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,application/octet-stream" hidden onchange="SBX.add(this.files);this.value=''">
     </label>
     <div id="sbUploadSummary" aria-live="polite"></div>
@@ -4082,6 +4082,7 @@ function parseFile(buf,name){const wb=XLSX.read(buf,{type:'array'});let rows=nul
  let cols=[];hn.forEach((h,c)=>{if(!(legacyIdColumn&&c===0)&&!NOTCNT(h))cols.push(c)});
  const totCol=hn.findIndex((h,c)=>!(legacyIdColumn&&c===0)&&/^(GRAND)?TOTAL$/.test(h));
  if(!cols.length&&totCol>=0)cols=[totCol]; /* file has only a total column */
+ if(!cols.length)return{name,error:'Account count columns nahi mile'};
  const raw=Object.create(null),rowNumbers=Object.create(null),names=Object.create(null);let badCells=0,idRows=0;
  for(let i=hi+1;i<rows.length;i++){const r=rows[i];if(!r||!r.length)continue;
   const officeId=cid(r[officeCol]);
@@ -4585,7 +4586,9 @@ function repeatedUploadIds(audit){
 }
 function render(){const el=$('sbStat');if(!el)return;const s=sb();if(NM&&!S.sehoreExplicit)S.rx=true;setX(S.rx);document.querySelectorAll('.sbRg').forEach(e=>e.value=S.rx?'x':'w');const extra=$('sbIncludeSehore');if(extra)extra.checked=!S.rx;
  el.innerHTML=S.ok?`<div class="msg">Mapping: ${Object.keys(S.mst.byOff).length} offices | ${NM?"New target CSV: "+esc(S.targetStatus):"Old mapping: official POSB PDF targets"+(S.oldPdfAudit?.length?' | PDF source total discrepancy: '+S.oldPdfAudit.map(x=>x.d+' SD '+x.subSum+' vs division '+x.division).join('; '):'')} | Achievement: ${esc(S.historyStatus||'Historical data not loaded')} + uploads | FY data: ${S.dat.months.map(rpMn).join(', ')||'not supplied'}${S.dat.day?' (till '+S.dat.day+')':''} | Last year: ${Object.keys(S.ly).length?'loaded':'not loaded'} | Uploads: ${s.files.filter(f=>f.side==='open').length} open, ${s.files.filter(f=>f.side==='close').length} close</div>`:`<div class="msg ${S.err?'err':'warn'}">${S.err?esc(S.err):'Google sheets load ho rahi hain...'}</div>`;
- const ud=$('sbUpD');if(ud)ud.value=s.upDay||'';const um=$('sbUpM');if(um){const cur=s.upMonth||S.up||(RP.FY.includes(new Date().toISOString().slice(0,7))?new Date().toISOString().slice(0,7):RP.FY[0]);um.innerHTML=RP.FY.map(y=>`<option value="${y}" ${y===cur?'selected':''}>${mFull(y)}</option>`).join('')}
+ const cur=s.upMonth||S.up||RP.FY[0],ud=$('sbUpD'),um=$('sbUpM');
+ if(ud){ud.max=dim(cur);ud.value=s.upDay||''}
+ if(um)um.innerHTML=RP.FY.map(y=>`<option value="${y}" ${y===cur?'selected':''}>${mFull(y)}</option>`).join('');
  const audit=collectUploadRows(s.files),summary=uploadSummary(s.files,audit);
  for(const id of ['sbUploadSummary','upPosbSummary']){const box=$(id);if(box)box.innerHTML=summary}
  const fl=$('sbFiles2');if(fl){
@@ -4603,30 +4606,62 @@ function setRender(){const el=$('sbMapBox');if(!el)return;const s=sb();
  let h=S.unm.length?'<table class="s2"><tr><th>BO ID / SOL ID / Office ID</th><th>Division (file)</th><th>Name in file</th><th>Open</th><th>Close</th><th>Add as new office (name / class / sub division)</th></tr>'+S.unm.map((u,i)=>`<tr><td><b>${esc(uploadIdLabel(u.id))}</b></td><td><b>${esc(LBL[u.div]||u.div)}</b></td><td>${esc(u.name)}</td><td>${u.o}</td><td>${u.c}</td><td><input id="sbn_${i}" value="${esc(u.name)}" style="width:130px"> <select id="sbc_${i}"><option>BO</option><option>SO</option><option>HO</option></select> <select id="sbs_${i}">${(SDT[u.div]||[]).map(x=>`<option>${x[0]}</option>`).join('')}</select> <button class="b sm" onclick="SBX.addOff(${i})">Add</button></td></tr>`).join('')+'</table>':'<div class="hint">No unmapped office in the uploaded files.</div>';
  const ex=Object.keys(s.extra),al=Object.keys(s.alias);if(ex.length||al.length)h+='<div style="margin-top:8px"><b>Saved:</b> '+ex.map(id=>`${esc(uploadIdLabel(id))} &rarr; new office "${esc(s.extra[id].name)}" (${esc(s.extra[id].sd)}) <button class="b sm gray" onclick="SBX.delX('e','${esc(id)}')">&#10006;</button>`).join(' | ')+(ex.length&&al.length?' | ':'')+al.map(id=>`${esc(id)} &rarr; ${esc(s.alias[id])} <button class="b sm gray" onclick="SBX.delX('a','${esc(id)}')">&#10006;</button>`).join(' | ')+'</div>';
  el.innerHTML=h}
-async function add(list){try{await S.ready}catch(e){}if(!S.ok)return alert('Mapping sheet abhi load nahi hui. Thodi der baad try karein.');
- const s=sb(),fs=[...list].filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));if(!fs.length)return alert('Excel / CSV files select karein.');
+function askUploadPeriod(fileCount){
+ const dialog=$('sbUploadPeriod'),month=$('sbBatchMonth'),day=$('sbBatchDay');
+ const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
+ const suggested=yesterday.getFullYear()+'-'+String(yesterday.getMonth()+1).padStart(2,'0');
+ const defaultMonth=RP.FY.includes(suggested)?suggested:RP.FY[0];
+ const syncDayMax=()=>{day.max=dim(month.value);if(day.value&&+day.value>+day.max)day.value=day.max};
+ month.innerHTML=RP.FY.map(ym=>`<option value="${ym}">${mFull(ym)}</option>`).join('');
+ month.value=defaultMonth;
+ day.value=defaultMonth===suggested?yesterday.getDate():'';
+ syncDayMax();month.onchange=syncDayMax;
+ $('sbUploadPeriodFiles').textContent=fileCount+' file(s) ready. Applying will replace your previous POSB upload.';
+ dialog.returnValue='';
+ return new Promise(resolve=>{
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='apply'?{month:month.value,day:day.value}:null),{once:true});
+  dialog.showModal();
+ });
+}
+let uploadInProgress=false;
+async function add(list){
+ const files=[...list].filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));
+ if(!files.length)return alert('Excel / CSV files select karein.');
+ if(uploadInProgress)return alert('Finish the current POSB upload first.');
+ uploadInProgress=true;
+ try{return await replaceUpload(files)}finally{uploadInProgress=false}
+}
+async function replaceUpload(fs){
+ try{await S.ready}catch(e){}
+ if(!S.ok)return alert('Mapping sheet abhi load nahi hui. Thodi der baad try karein.');
+ const staged=[];
  const duplicates=[],bad=[],added=[];
  // Run in small chunks so large multi-file batches do not freeze the UI unnecessarily.
  for(let fi=0;fi<fs.length;fi++){
   const f=fs[fi];try{
    const buf=await f.arrayBuffer(),fingerprint=posbFingerprint(buf);
-   const duplicate=s.files.find(x=>x.fingerprint===fingerprint);
+   const duplicate=staged.find(x=>x.fingerprint===fingerprint);
    if(duplicate){duplicates.push(f.name+' = '+duplicate.name);continue}
    const r=parseFile(buf,f.name);if(r.error){bad.push(f.name+': '+r.error);continue}
    r.fingerprint=fingerprint;
-   s.files.push(r);added.push(f.name);
+   staged.push(r);
   }catch(err){bad.push(f.name+': '+(err&&err.message||err))}
   if(fi%3===2)await new Promise(resolve=>setTimeout(resolve,0));
  }
- if(added.length&&!s.upDay&&typeof prompt==='function'){
-  const up=s.upMonth||S.up||'',d=prompt('Uploaded POSB data kis date tak ka hai? (sirf date likhein, jaise 15)'+(up?'  ['+mFull(up)+']':''),String(new Date().getDate()));
-  if(d&&+d>=1&&+d<=31)s.upDay=String(+d)
+ if(duplicates.length)alert('Duplicate files skipped within this upload:\n'+duplicates.join('\n'));
+ if(bad.length){
+  alert('POSB upload could not be applied. Please check these files and reselect the complete batch:\n'+bad.join('\n'));
+  return{added,duplicates,bad};
  }
- save();calc();render();rpRefresh();if(added.length)window.dispatchEvent(new Event('indore-source-updated'));
-  const info=[];if(added.length)info.push(added.length+' new file(s) added');
- if(duplicates.length)info.push('DUPLICATE file(s) rejected (not counted twice):\n'+duplicates.join('\n'));
- if(bad.length)info.push('Unable to read:\n'+bad.join('\n'));
- if(info.length)alert(info.join('\n\n'));
+ if(!staged.length)return{added,duplicates,bad};
+ const period=await askUploadPeriod(staged.length);
+ if(!period)return{added,duplicates,bad};
+ const s=sb();
+ s.files=staged;s.pick={};s.upMonth=period.month;s.upDay=period.day;s.selM=period.month;
+ S.droppedOld=[];
+ upd();
+ window.dispatchEvent(new Event('indore-source-updated'));
+ added.push(...staged.map(f=>f.name));
  return{added,duplicates,bad};
 }
 function setX(on){DK.length=0;((on||(NM&&!S.sehoreExplicit))?DK0.filter(d=>d!=='SEHORE'):DK0).forEach(d=>DK.push(d))}
@@ -4654,7 +4689,7 @@ return{_S:S,parseMap,essentialPages,mainPages,repPages,selM,essHTML,bottom4Art,o
  setSide:(i,v)=>{sb().files[i].side=v;upd()},del:i=>{sb().files.splice(i,1);upd()},
  pick:(side,id,value)=>{const s=sb();(s.pick=s.pick||{})[side+'|'+id]=value;upd()},
  reset:()=>{if(!confirm('Saari uploaded POSB files hata dein?'))return;const s=sb();s.files=[];s.pick={};upd()},
- setView:v=>{S.view=v;render()},setCh:v=>{S.chDiv=v;render()},setM:v=>{sb().selM=v;save();render()},setDay:v=>{sb().upDay=v?String(Math.min(31,Math.max(1,+v))):'';upd()},setUp:v=>{sb().upMonth=v;upd()},
+ setView:v=>{S.view=v;render()},setCh:v=>{S.chDiv=v;render()},setM:v=>{sb().selM=v;save();render()},setDay:v=>{const s=sb();s.upDay=v?String(Math.min(dim(s.upMonth||S.up||RP.FY[0]),Math.max(1,Math.trunc(+v)))):'';upd()},setUp:v=>{const s=sb();s.upMonth=v;if(+s.upDay>dim(v))s.upDay=String(dim(v));upd()},
  refresh:()=>init(),setNewMapping:m=>{S.mstNew=m;if(NM)S.mst=m;mapTargetSkeleton();if(S.rawTargetCSV){try{parseTargetCSV(S.rawTargetCSV)}catch(e){S.targetStatus='Target CSV: '+e.message}}sbUse();calc();render()},
  addOff:i=>{const u=S.unm[i],s=sb();s.extra[u.id]={name:$('sbn_'+i).value.trim()||u.id,cls:$('sbc_'+i).value,sd:$('sbs_'+i).value,div:u.div};upd();toast('Office added')},
  delX:(k,id)=>{delete sb()[k==='e'?'extra':'alias'][id];upd()}}})();
@@ -5204,7 +5239,7 @@ const UPM=(()=>{
  let S={};try{S=JSON.parse(DBLS.getItem(K)||'{}')}catch(e){}
  const p2=n=>String(n).padStart(2,'0'),now=()=>new Date(),day=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),tm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
  const save=()=>{try{DBLS.setItem(K,JSON.stringify(S))}catch(e){}};
- function mark(k,x){const d=now(),t=day(d);if(k==='posb'){const o=S.posb&&S.posb.d===t?S.posb.names:[];S.posb={d:t,t:tm(d),names:[...new Set([...o,...(x||[])])]}}else S[k]={d:t,t:tm(d),w:x||''};save();render()}
+ function mark(k,x){const d=now(),t=day(d);if(k==='posb'){S.posb={d:t,t:tm(d),names:x||[]}}else S[k]={d:t,t:tm(d),w:x||''};save();render()}
  const fresh=k=>!!(S[k]&&S[k].d===day(now()));
  const dm=s=>s.slice(8)+'.'+s.slice(5,7);
  function render(){
@@ -7284,5 +7319,19 @@ const ESS=(()=>{
 window.addEventListener('indore-source-updated',()=>{try{ESS.dataChanged()}catch(e){console.warn('Essential refresh failed',e)}});
 
 </script>
+<dialog id="sbUploadPeriod" aria-labelledby="sbUploadPeriodTitle" style="width:min(440px,90vw);border:1px solid #d8dce4;border-radius:12px;padding:20px">
+  <form method="dialog">
+    <h3 id="sbUploadPeriodTitle" style="margin:0 0 8px">POSB upload period</h3>
+    <div id="sbUploadPeriodFiles" class="hint" style="margin-bottom:12px"></div>
+    <div class="row">
+      <label>Data month <select id="sbBatchMonth" required></select></label>
+      <label>Up to day <input id="sbBatchDay" type="number" min="1" step="1" required style="width:70px"></label>
+    </div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end">
+      <button class="b gray" value="cancel" formnovalidate>Cancel</button>
+      <button class="b" value="apply">Apply new upload</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
